@@ -3,7 +3,7 @@ package de.kontoklar.app
 private const val COMDIRECT_AMOUNT = "[+−-]\\d{1,3}(?:\\.\\d{3})*,\\d{2}"
 private const val COMDIRECT_IBAN = "[A-Z]{2}\\d{2}(?: ?[A-Z0-9]){11,30}"
 private const val COMDIRECT_DATE = "\\d{2}\\.\\d{2}\\.\\d{4}"
-private val comdirectOverview = Regex("^(.+?)\\s+($COMDIRECT_IBAN)\\s+$COMDIRECT_AMOUNT$")
+private val comdirectOverview = Regex("^(.+?)\\s+($COMDIRECT_IBAN)\\s+($COMDIRECT_AMOUNT)$")
 private val comdirectBalance = Regex("^(Alter|Neuer) Saldo $COMDIRECT_DATE\\s+($COMDIRECT_AMOUNT)$")
 private val comdirectDate = Regex("^$COMDIRECT_DATE$")
 private val comdirectAmount = Regex("^$COMDIRECT_AMOUNT$")
@@ -15,8 +15,11 @@ private val comdirectPageFrame = Regex(
         "Buchungstag|Valuta|Vorgang|Referenz|Auftraggeber/Empfänger|IBAN/BIC|Buchungstext Ausgang|Eingang)$"
 )
 
+private class ComdirectAccount(val name: String, val iban: String, val closing: Long)
+
 private class ComdirectRow(val date: String) {
     val lines = mutableListOf<String>()
+    var amount: Long? = null
 }
 
 /**
@@ -25,34 +28,38 @@ private class ComdirectRow(val date: String) {
  */
 internal fun parseComdirectStatementText(text: String): ParsedBankStatement {
     val lines = text.lines().map(String::trim).filterNot { it.isBlank() || comdirectPageFrame.matches(it) }
-    val ibans = lines.mapNotNull(comdirectOverview::matchEntire)
-        .groupByTo(mutableMapOf(), { it.groupValues[1] }, { it.groupValues[2].replace(" ", "") })
-    require(ibans.isNotEmpty()) { "Im comdirect-Finanzreport fehlt die Kontoübersicht." }
-    val accountNames = ibans.keys.sortedByDescending(String::length)
+    val accounts = lines.mapNotNull(comdirectOverview::matchEntire)
+        .map { ComdirectAccount(it.groupValues[1], it.groupValues[2].replace(" ", ""), parseStatementMoney(it.groupValues[3])) }
+    require(accounts.isNotEmpty()) { "Im comdirect-Finanzreport fehlt die Kontoübersicht." }
+    val accountNames = accounts.map(ComdirectAccount::name).distinct().sortedByDescending(String::length)
 
     val ids = StatementIds()
     val transactions = mutableListOf<BankTransaction>()
-    var iban = ""
     var heading: String? = null
     var opening: Long? = null
-    var sectionAmounts = mutableListOf<Long>()
-    var row: ComdirectRow? = null
+    val section = mutableListOf<ComdirectRow>()
     var index = 0
     while (index < lines.size) {
         val line = lines[index++]
         val balance = comdirectBalance.matchEntire(line)
-        val open = row
+        val open = section.lastOrNull()?.takeIf { it.amount == null }
         when {
             balance != null && balance.groupValues[1] == "Alter" -> {
                 require(opening == null) { "Im comdirect-Finanzreport fehlt der neue Saldo eines Kontos." }
                 opening = parseStatementMoney(balance.groupValues[2])
-                // Accounts of the same name follow the order of the overview. A card has no IBAN there and stays without one.
-                iban = heading?.let(ibans::getValue)?.let { if (it.size > 1) it.removeAt(0) else it.first() }.orEmpty()
-                sectionAmounts = mutableListOf()
             }
             balance != null -> {
                 require(open == null) { "Eine comdirect-Buchung vom ${open?.date} enthält keinen Betrag." }
-                requireReconciled(requireNotNull(opening) { "Im comdirect-Finanzreport fehlt der alte Saldo eines Kontos." }, sectionAmounts, parseStatementMoney(balance.groupValues[2]))
+                val closing = parseStatementMoney(balance.groupValues[2])
+                requireReconciled(requireNotNull(opening) { "Im comdirect-Finanzreport fehlt der alte Saldo eines Kontos." }, section.map { it.amount!! }, closing)
+                // The closing balance tells accounts of the same name apart. A card has no IBAN in the overview and stays without one.
+                val matches = accounts.filter { it.name == heading && it.closing == closing }
+                require(matches.size < 2 || section.isEmpty()) {
+                    "Zwei gleichnamige comdirect-Konten haben denselben Saldo und lassen sich nicht unterscheiden. Es wurde nichts importiert."
+                }
+                val iban = matches.firstOrNull()?.iban.orEmpty()
+                section.filter { it.amount != 0L }.mapTo(transactions) { comdirectTransaction(it, iban, it.amount!!, ids) }
+                section.clear()
                 opening = null
                 heading = null
             }
@@ -64,14 +71,9 @@ internal fun parseComdirectStatementText(text: String): ParsedBankStatement {
                     "Eine Buchungszeile im comdirect-Finanzreport konnte nicht sicher gelesen werden."
                 }
                 index++ // value date
-                row = ComdirectRow(parseStatementDate(line) ?: error("Ungültiges comdirect-Buchungsdatum."))
+                section += ComdirectRow(parseStatementDate(line) ?: error("Ungültiges comdirect-Buchungsdatum."))
             }
-            comdirectAmount.matches(line) -> {
-                val amount = parseStatementMoney(line)
-                sectionAmounts += amount
-                if (amount != 0L) transactions += comdirectTransaction(open, iban, amount, ids)
-                row = null
-            }
+            comdirectAmount.matches(line) -> open.amount = parseStatementMoney(line)
             else -> open.lines += line
         }
     }

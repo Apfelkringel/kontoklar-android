@@ -198,6 +198,7 @@ class BankStatementCsvTest {
         assertEquals(120_000L, cents("1200"))
         assertEquals(1_250L, cents("12.50"))
         assertTrue(runCatching { cents("1.200.00") }.isFailure)
+        assertTrue(runCatching { cents("1.234,567.89") }.isFailure)
         assertTrue(runCatching { cents("1E100000000") }.isFailure)
         assertTrue(runCatching { cents("1.200") }.exceptionOrNull()?.message.orEmpty().contains("nicht eindeutig"))
     }

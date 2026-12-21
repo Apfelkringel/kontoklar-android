@@ -33,7 +33,8 @@ fun parseMt940(input: InputStream): ParsedBankStatement {
             "25" -> account = field.lines.first().trim().also { if (it.isNotBlank()) accounts += it }
             "60F", "60M" -> { requireClosed(opening); opening = parseMt940Balance(field.lines.first().trim()); amounts = mutableListOf() }
             "62F", "62M" -> {
-                opening?.let { requireReconciled(it, amounts, parseMt940Balance(field.lines.first().trim())) }
+                val closing = parseMt940Balance(field.lines.first().trim())
+                opening?.let { requireReconciled(it, amounts, closing) }
                 opening = null
             }
             "61" -> parseMt940Entry(field, fields.getOrNull(index + 1)?.takeIf { it.tag == "86" }, account, ids)?.let {

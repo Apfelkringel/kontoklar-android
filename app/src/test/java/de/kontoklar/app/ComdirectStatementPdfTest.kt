@@ -89,4 +89,28 @@ class ComdirectStatementPdfTest {
 
         assertTrue(message.contains("Endsaldo"))
     }
+
+    /** One booking of 1,00 per section, given as heading and closing balance. */
+    private fun sections(overview: String, vararg sections: Pair<String, String>) = "Finanzreport Nr. 2 per 28.02.2026\ncomdirect\n$overview\n" +
+        sections.joinToString("\n") { (heading, closing) ->
+            "$heading\nAlter Saldo 31.01.2026 +0,00\n27.02.2026\n27.02.2026\nBuchung\n$closing\nNeuer Saldo 28.02.2026 $closing"
+        }
+
+    @Test fun assignsSectionsToTheAccountWithTheSameClosingBalance() {
+        val savings = "Tagesgeld PLUS-Konto DE02 1203 0000 0000 2020 51 +5,00\nTagesgeld PLUS-Konto DE75 5121 0800 1245 1261 99 +6,00"
+        val onlySecond = parseBankStatementText(sections(savings, "Tagesgeld PLUS-Konto" to "+6,00"))
+        assertEquals("DE75512108001245126199", onlySecond.transactions.single().accountIban)
+
+        val card = parseBankStatementText(
+            sections("Girokonto DE89 3704 0044 0532 0130 00 +7,00\nVisa-Karte 4111 11XX XXXX 1111 -30,00", "Girokonto Dispositionskredit 0 EUR\nVisa-Karte" to "-30,00")
+        )
+        assertEquals("", card.transactions.single().accountIban)
+    }
+
+    @Test fun refusesAccountsThatCannotBeToldApart() {
+        val twins = "Tagesgeld PLUS-Konto DE02 1203 0000 0000 2020 51 +5,00\nTagesgeld PLUS-Konto DE75 5121 0800 1245 1261 99 +5,00"
+        val message = runCatching { parseBankStatementText(sections(twins, "Tagesgeld PLUS-Konto" to "+5,00")) }.exceptionOrNull()?.message.orEmpty()
+
+        assertTrue(message.contains("nicht unterscheiden"))
+    }
 }

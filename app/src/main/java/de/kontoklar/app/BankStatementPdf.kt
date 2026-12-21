@@ -6,8 +6,6 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.FilterInputStream
 import java.io.InputStream
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.security.MessageDigest
 import java.time.LocalDate
 
@@ -109,7 +107,7 @@ internal fun parseStatementMoney(value: String): Long {
     val integer = unsigned.substring(0, decimalSeparator).replace(",", "").replace(".", "")
     val decimal = unsigned.substring(decimalSeparator + 1)
     require(decimal.length == 2 && integer.isNotBlank()) { "Ungültiger Betrag im Kontoauszug." }
-    return BigDecimal("$integer.$decimal").setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact() * sign
+    return exactCents("$integer.$decimal") * sign
 }
 
 private class LimitedPdfInputStream(input: InputStream, private val maxBytes: Long) : FilterInputStream(input) {

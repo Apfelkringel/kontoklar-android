@@ -75,5 +75,6 @@ class Mt940Test {
     @Test fun refusesStatementsThatDoNotAddUp() {
         assertTrue(runCatching { parse(":60F:C260916EUR1,00\n:61:260917D3,00NTRF\n:62F:C260917EUR1,00") }.exceptionOrNull()?.message.orEmpty().contains("Endsaldo"))
         assertTrue(runCatching { parse(":60F:C260916EUR1,00\n:61:260917D3,00NTRF") }.exceptionOrNull()?.message.orEmpty().contains("unvollständig"))
+        assertTrue(runCatching { parse(":61:260917D3,00NTRF\n:62F:C260917USD90,00") }.isFailure)
     }
 }

@@ -20,7 +20,7 @@ class RealStatementsTest {
         assertTrue("Keine .txt-Auszüge in $directory", files.isNotEmpty())
         val failures = files.mapNotNull { file ->
             runCatching { parseBankStatementText(file.readText()) }
-                .onSuccess { println("OK ${file.name}: ${it.transactions.size}") }
+                .onSuccess { println("OK ${file.name}: ${it.transactions.size}, ohne IBAN ${it.transactions.count { row -> row.accountIban.isBlank() }}") }
                 .exceptionOrNull()?.takeIf { it.message != NO_STATEMENT_BOOKINGS }?.let { "${file.name}: ${it.message}" }
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())

@@ -491,7 +491,7 @@ private fun parseBankCsvMoneyCents(value: String, decimalPoint: Boolean): Long {
     return exactCents(integer.replace(",", "").replace(".", "") + "." + decimals)
 }
 
-private val groupedInteger = Regex("[+-]?\\d{1,3}(?:[.,]\\d{3})+")
+private val groupedInteger = Regex("[+-]?\\d{1,3}([.,])\\d{3}(?:\\1\\d{3})*")
 
 private fun parseBankCsvQuantity(value: String): Double? {
     if (value.isBlank()) return null

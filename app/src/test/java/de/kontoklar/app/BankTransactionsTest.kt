@@ -91,4 +91,26 @@ class BankTransactionsTest {
         assertTrue(runCatching { classifyBankTransaction(transaction, "Betriebsausgabe") }.isFailure)
         assertTrue(runCatching { classifyBankTransaction(transaction.copy(matchedExpenseId = "expense-1"), "Privat") }.isFailure)
     }
+
+    @Test fun keepsEqualEntriesSkipsPendingOnesAndHonoursTheEncoding() {
+        fun entry(status: String) = """<Ntry><Amt Ccy="EUR">3.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>$status</Sts><BookgDt><Dt>2026-09-14</Dt></BookgDt>
+            <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Bäcker</Nm></Cdtr></RltdPties></TxDtls></NtryDtls></Ntry>"""
+        val xml = """<?xml version="1.0" encoding="ISO-8859-1"?><Document><BkToCstmrStmt><Stmt>
+            ${entry("BOOK")}${entry("<Cd>BOOK</Cd>")}${entry("PDNG")}${entry("<Cd>PDNG</Cd>")}</Stmt></BkToCstmrStmt></Document>"""
+
+        val parsed = parseCamt053(ByteArrayInputStream(xml.toByteArray(Charsets.ISO_8859_1))).transactions
+
+        assertEquals(2, parsed.map { it.id }.distinct().size)
+        assertEquals(listOf("Bäcker", "Bäcker"), parsed.map { it.counterparty })
+    }
+
+    @Test fun suggestsInvoicesOnlyOnEvidence() {
+        val invoice = Invoice(number = "RE-1", customer = "Musterkunde GmbH", description = "Leistung", amountCents = 11900, status = "Versendet")
+        val credit = BankTransaction("1", "", "2026-09-14", "Finanzamt", "Erstattung", 5_000, "")
+
+        assertNull(suggestInvoiceMatch(credit, listOf(invoice)))
+        assertEquals(invoice, suggestInvoiceMatch(credit.copy(amountCents = 11900), listOf(invoice)))
+        assertEquals(invoice, suggestInvoiceMatch(credit.copy(description = "Zahlung RE-1."), listOf(invoice)))
+        assertNull(suggestInvoiceMatch(credit.copy(description = "Zahlung RE-10"), listOf(invoice)))
+    }
 }

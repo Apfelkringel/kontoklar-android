@@ -2,6 +2,16 @@
 
 Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgestellt; die App lädt Updates direkt aus dem öffentlichen GitHub-Release und verifiziert SHA-256, Paket-ID, Versionscode und Signaturzertifikat, bevor sie Android den Paketinstaller anzeigt.
 
+## Unveröffentlicht
+
+- PDF-Kontoauszüge von C24, comdirect und Trade Republic werden im tatsächlichen Layout der Banken gelesen. Der Import prüft, ob die Buchungen vom Anfangs- zum Endsaldo passen, und bricht sonst ab.
+- Sicherungen mit Buchungen aus MT940-Dateien oder Live-Verbindungen lassen sich wiederherstellen.
+- MT940: Stornos haben das richtige Vorzeichen, mehrere Konten bleiben getrennt, Name und Verwendungszweck werden erkannt.
+- MT940 und CAMT.053: Gleiche Buchungen am selben Tag gehen nicht mehr verloren. Vorgemerkte CAMT-Umsätze werden übersprungen.
+- CSV: „1,230.00“ und „1.200“ werden nicht mehr falsch gelesen, der Saldo gilt nie als Betrag, und die Exporte von ING, DKB und N26 werden erkannt.
+- Rechnungen werden nur noch bei passender Nummer, passendem Kunden oder genau passendem Betrag vorgeschlagen.
+- Beim Löschen des Anbieterprofils bleibt das lokal importierte Trade-Republic-Depot erhalten.
+
 ## v0.84.0 – 22.09.2026
 
 - Projektverwaltung mit Kundenbezug, Umsatz-/Kosten-/Ergebnisübersicht und Projektauswahl in Rechnungs- und Ausgabenerfassung.

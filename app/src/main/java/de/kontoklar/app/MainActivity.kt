@@ -247,7 +247,7 @@ private fun KontoKlarApp() {
                 if (statement.securities.isNotEmpty()) {
                     val localAccount = BankAccountSummary(
                         id = LOCAL_TRADE_REPUBLIC_ACCOUNT_ID,
-                        connectionId = "local:trade-republic-csv",
+                        connectionId = LOCAL_TRADE_REPUBLIC_CONNECTION_ID,
                         name = "Trade Republic · CSV-Depot",
                         type = "SECURITY",
                         currency = "EUR",
@@ -259,14 +259,11 @@ private fun KontoKlarApp() {
                     store.saveBankAccounts(bankAccounts)
                     store.saveBankSecurities(bankSecurities)
                 }
-                if (newTransactions.isEmpty()) toast = "Alle Buchungen aus diesem Kontoauszug wurden bereits importiert."
-                else {
+                if (newTransactions.isNotEmpty()) {
                     bankTransactions = newTransactions + bankTransactions
                     store.saveBankTransactions(bankTransactions)
-                    val accountText = statement.accountIbans.singleOrNull()?.takeLast(4)?.let { " · Konto ••••$it" }.orEmpty()
-                    val positionText = statement.securities.size.takeIf { it > 0 }?.let { " und $it Depotpositionen" }.orEmpty()
-                    toast = "${newTransactions.size} Bankumsätze$positionText importiert$accountText"
                 }
+                toast = importResultText(statement, newTransactions.size)
             }.onFailure { toast = it.message ?: "Der Kontoauszug konnte nicht importiert werden." }
         }
     }
@@ -565,8 +562,8 @@ private fun KontoKlarApp() {
                                 withContext(Dispatchers.IO) { liveBanking.deleteProviderProfile() }
                             }.onSuccess {
                                 liveBankConnections = emptyList()
-                                bankAccounts = emptyList()
-                                bankSecurities = emptyList()
+                                bankAccounts = bankAccounts.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
+                                bankSecurities = bankSecurities.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
                                 store.saveBankAccounts(bankAccounts)
                                 store.saveBankSecurities(bankSecurities)
                                 bankingMessage = "Anbieterprofil und Bankfreigaben gelöscht. Lokal importierte Umsätze bleiben erhalten."

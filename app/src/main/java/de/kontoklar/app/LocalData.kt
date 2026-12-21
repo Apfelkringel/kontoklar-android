@@ -250,7 +250,7 @@ class LocalData(context: Context) {
         require(importedOffers.all { it.amountCents > 0 && it.customer.isNotBlank() && it.description.isNotBlank() }) { "Die Sicherung enthält ungültige Angebote." }
         require(importedOffers.all { offer -> offer.lines.isEmpty() || (offer.lines.size <= 20 && offer.lines.all { it.description.isNotBlank() && it.amountCents > 0 } && runCatching { offer.lines.fold(0L) { total, line -> Math.addExact(total, line.amountCents) } == offer.amountCents }.getOrDefault(false)) }) { "Die Sicherung enthält ungültige Angebotspositionen." }
         require(importedExpenses.all { it.amountCents > 0 && it.merchant.isNotBlank() && (it.inputVatCents == null || it.inputVatCents in 0..it.amountCents) }) { "Die Sicherung enthält ungültige Ausgaben oder Umsatzsteuerangaben." }
-        require(importedBankTransactions.all { it.amountCents != 0L && validIsoDate(it.date) && it.id.matches(Regex("[a-f0-9]{64}")) }) { "Die Sicherung enthält ungültige Bankumsätze." }
+        require(importedBankTransactions.all { it.amountCents != 0L && validIsoDate(it.date) && it.id.isNotBlank() }) { "Die Sicherung enthält ungültige Bankumsätze." }
         require(importedCustomers.all { it.name.isNotBlank() }) { "Die Sicherung enthält ungültige Kundendaten." }
         require(importedProducts.all { it.name.isNotBlank() && it.unitPriceCents > 0 }) { "Die Sicherung enthält ungültige Produkte oder Dienstleistungen." }
         require(importedTaxDeadlines.all { it.id.isNotBlank() && it.title.isNotBlank() && it.title.length <= 120 && it.note.length <= 500 && validIsoDate(it.dueDate) }) { "Die Sicherung enthält ungültige Steuertermine." }

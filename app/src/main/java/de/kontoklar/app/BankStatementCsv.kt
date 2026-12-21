@@ -6,8 +6,8 @@ import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
-import java.security.MessageDigest
 import java.text.Normalizer
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -20,6 +20,8 @@ private const val MAX_BANK_CSV_BYTES = 20L * 1024 * 1024
 private const val MAX_BANK_CSV_ROWS = 50_000
 private const val MAX_BANK_XLSX_CELLS = 250_000
 private const val MAX_BANK_XLSX_COLUMNS = 256
+
+private val mt940Start = Regex("(?m)^:(?:20|25|60F|61):")
 
 /** API-26-compatible equivalent of InputStream.readNBytes(limit). */
 internal fun readUpTo(input: InputStream, limit: Int): ByteArray {
@@ -51,7 +53,7 @@ fun parseBankStatement(input: InputStream, context: Context? = null): ParsedBank
     val start = head.firstOrNull { !it.toInt().toChar().isWhitespace() && it != 0xEF.toByte() && it != 0xBB.toByte() && it != 0xBF.toByte() }
     return when {
         start == '<'.code.toByte() -> parseCamt053(buffered)
-        String(head, Charsets.US_ASCII).contains(":61:") -> parseMt940(buffered)
+        mt940Start.containsMatchIn(String(head, Charsets.US_ASCII)) -> parseMt940(buffered)
         else -> parseBankStatementCsv(buffered)
     }
 }
@@ -90,8 +92,7 @@ fun parseBankStatementXlsx(input: InputStream): ParsedBankStatement {
     val sharedStrings = entries["xl/sharedStrings.xml"]?.let(::readXlsxSharedStrings).orEmpty()
     val rows = readXlsxRows(sheet, sharedStrings)
     require(rows.isNotEmpty()) { "Das Excel-Tabellenblatt ist leer." }
-    val csv = rows.joinToString("\n") { row -> row.joinToString(";") { value -> "\"${value.replace("\"", "\"\"")}\"" } }
-    return parseBankStatementCsv(ByteArrayInputStream(csv.toByteArray(Charsets.UTF_8)))
+    return parseBankRows(rows)
 }
 
 private fun readXlsxFirstSheetPath(workbook: ByteArray, relationships: ByteArray): String {
@@ -178,7 +179,11 @@ private fun readXlsxRows(xml: ByteArray, sharedStrings: List<String>): List<List
                 "v", "t" -> inValue = false
                 "c" -> if (currentRow != null && cellColumn >= 0) {
                     val raw = cellValue.toString()
-                    currentRow!![cellColumn] = if (cellType == "s") sharedStrings.getOrNull(raw.toIntOrNull() ?: -1).orEmpty() else raw
+                    currentRow!![cellColumn] = when (cellType) {
+                        "s" -> sharedStrings.getOrNull(raw.toIntOrNull() ?: -1).orEmpty()
+                        "", "n" -> normalizeXlsxNumber(raw)
+                        else -> raw
+                    }
                     parsedCells++
                     require(parsedCells <= MAX_BANK_XLSX_CELLS) { "Das Excel-Tabellenblatt enthält zu viele Zellen." }
                     cellColumn = -1
@@ -198,6 +203,12 @@ private fun readXlsxRows(xml: ByteArray, sharedStrings: List<String>): List<List
     return rows
 }
 
+/** Excel stores binary floats such as 12.340000000000001 and shows 15 significant digits. */
+private fun normalizeXlsxNumber(raw: String): String {
+    val number = raw.trim().toDoubleOrNull()?.takeIf { kotlin.math.abs(it) < 1e15 } ?: return raw
+    return BigDecimal(number).round(MathContext(15)).setScale(15, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+}
+
 private fun xlsxColumnIndex(reference: String): Int {
     var value = 0
     var found = false
@@ -207,6 +218,51 @@ private fun xlsxColumnIndex(reference: String): Int {
         value = value * 26 + (character.uppercaseChar() - 'A' + 1)
     }
     return if (found && value <= MAX_BANK_XLSX_COLUMNS) value - 1 else -1
+}
+
+private val bookingDateHeaders = setOf("buchungstag", "buchungsdatum", "bookingdate", "date", "datum")
+private val amountHeaders = setOf("umsatzineur", "betrag", "amount", "value", "wert", "betragineur", "betrageur")
+private val pendingMarkers = setOf("offen", "vorgemerkt", "umsatz vorgemerkt", "pending")
+private val csvIban = Regex("[A-Z]{2}\\d{2}[A-Z0-9]{11,30}")
+private val comdirectPartner = Regex("(?:Auftraggeber|Empfänger):\\s*(.+?)(?=\\s+(?:Kto/IBAN:|BLZ/BIC:|Buchungstext:|Ref\\.)|$)")
+
+/** Column positions of one supported export; -1 marks a column the export does not have. */
+private class BankCsvColumns(row: List<String>) {
+    private val headers = row.map(::normalizeBankCsvHeader)
+    private fun find(vararg names: String) = headers.indexOfFirst { it in names }
+
+    val date = headers.indexOfFirst(bookingDateHeaders::contains).takeIf { it >= 0 } ?: find("buchung")
+    val amount = headers.indexOfFirst(amountHeaders::contains).takeIf { it >= 0 } ?: find("amounteur")
+    val credit = headers.indexOfFirst { it.contains("zahlungseingang") || it == "credit" }
+    val debit = headers.indexOfFirst { it.contains("zahlungsausgang") || it == "debit" }
+    val fee = find("fee", "fees", "gebuhr", "gebuhren", "gebuehr", "gebuehren")
+    val tax = find("tax", "taxes", "steuer", "steuern")
+    val transactionId = find("transactionid", "transaktionsid")
+    val type = find("transaktionstyp", "vorgang", "umsatzart", "typ", "type")
+    val counterparty = find("zahlungsempfanger", "empfanger", "auftraggeber", "gegenkonto", "counterparty", "name", "note", "notiz")
+    val counterpartyName = find("counterpartyname", "gegenparteiname")
+    val otherCounterparty = find("auftraggeberempfanger", "partnername", "payee")
+    val payer = find("zahlungspflichtiger")
+    val payee = find("zahlungsempfangerin")
+    val reference = find("paymentreference", "zahlungsreferenz", "referenz")
+    val purposes = headers.indices.filter {
+        headers[it] in setOf("verwendungszweck", "buchungstext", "beschreibung", "purpose", "description", "remittance")
+    } + find("description", "beschreibung", "details")
+    /** In most exports a plain "IBAN" column belongs to the other party, never to the exported account. */
+    val partnerIban = headers.indexOfFirst { it.contains("iban") }
+    val ownIban = find("auftragskonto", "ibanauftragskonto", "accountiban", "kontoiban")
+    /** ING prints one currency behind the balance and one behind the amount. */
+    val currency = setOf("currency", "waehrung", "wahrung").let { names ->
+        if (headers.getOrNull(amount + 1) in names) amount + 1 else headers.indexOfFirst(names::contains)
+    }
+    val status = find("status", "info")
+    val symbol = find("symbol", "isin")
+    val shares = find("shares", "stuck", "anteile")
+    val price = find("price", "kurs")
+    val isTradeRepublicExport = headers.containsAll(listOf("datetime", "assetclass", "currency"))
+    val hasTrades = isTradeRepublicExport && symbol >= 0 && shares >= 0 && price >= 0 && type >= 0
+
+    val isBookingHeader = date >= 0 && (amount >= 0 || credit >= 0 || debit >= 0)
 }
 
 /** Imports supported bank exports without sending them off-device.
@@ -220,106 +276,93 @@ fun parseBankStatementCsv(input: InputStream): ParsedBankStatement {
     val bytes = readUpTo(input, (MAX_BANK_CSV_BYTES + 1).toInt())
     require(bytes.size <= MAX_BANK_CSV_BYTES) { "Die CSV-Datei ist größer als 20 MB." }
     val content = decodeBankCsv(bytes)
-    val delimiter = listOf(';', ',', '\t').maxBy { candidate -> content.lineSequence().firstOrNull().orEmpty().count { it == candidate } }
-    val rows = parseCsvRows(content, delimiter)
-    val headerIndex = rows.indexOfFirst { row ->
-        val headers = row.map(::normalizeBankCsvHeader)
-        headers.any { it in setOf("buchungstag", "buchungsdatum", "bookingdate", "date", "datum") } &&
-            headers.any {
-                it.contains("umsatzineur") || it == "betrag" || it == "amount" || it == "value" ||
-                    it == "wert" || it == "betragineur" || it == "betrageur" ||
-                    it == "saldonachbuchung" || it.contains("zahlungseingang")
-            }
+    // Title lines above the table may contain other separators, so the header decides.
+    val rows = listOf(';', ',', '\t').firstNotNullOfOrNull { delimiter ->
+        parseCsvRows(content, delimiter).takeIf { rows -> rows.any { BankCsvColumns(it).isBookingHeader } }
     }
-    require(headerIndex >= 0) { "Die CSV-Datei sieht nicht wie ein unterstützter Umsatzexport aus (C24, comdirect, DKB, ING, N26)." }
-    val headers = rows[headerIndex].map(::normalizeBankCsvHeader)
-    fun column(vararg names: String): Int = headers.indexOfFirst { it in names }
-    val dateColumn = column("buchungstag", "buchungsdatum", "bookingdate", "date", "datum")
-    val amountColumn = column(
-        "umsatzineur", "betrag", "amount", "value", "wert", "betragineur", "betrageur", "saldonachbuchung"
-    )
-    val feeColumn = headers.indexOfFirst { it in setOf("fee", "fees", "gebuehr", "gebuehren") }
-    val taxColumn = headers.indexOfFirst { it in setOf("tax", "taxes", "steuer", "steuern") }
-    val transactionIdColumn = headers.indexOfFirst { it in setOf("transactionid", "transaktionsid", "transactionid") }
-    val officialTradeRepublicCsv = headers.contains("datetime") && headers.contains("assetclass") &&
-        headers.contains("currency")
-    val creditColumn = headers.indexOfFirst { it.contains("zahlungseingang") || it == "credit" }
-    val debitColumn = headers.indexOfFirst { it.contains("zahlungsausgang") || it == "debit" }
-    val typeColumn = headers.indexOfFirst { it in setOf("transaktionstyp", "vorgang", "umsatzart", "typ", "type") }
-    val counterpartyColumn = headers.indexOfFirst {
-        it in setOf("zahlungsempfanger", "empfanger", "auftraggeber", "gegenkonto", "counterparty", "name", "note", "notiz")
-    }
-    val counterpartyNameColumn = headers.indexOfFirst { it in setOf("counterpartyname", "gegenparteiname") }
-    val referenceColumn = headers.indexOfFirst { it in setOf("paymentreference", "zahlungsreferenz", "referenz") }
-    val detailColumn = headers.indexOfFirst { it in setOf("description", "beschreibung", "details") }
-    val purposeColumns = headers.mapIndexedNotNull { index, header ->
-        index.takeIf { header in setOf("verwendungszweck", "buchungstext", "beschreibung", "purpose", "description", "remittance") }
-    }
-    val ibanColumn = headers.indexOfFirst { it == "iban" || it.contains("iban") }
-    val symbolColumn = headers.indexOfFirst { it == "symbol" || it == "isin" }
-    val sharesColumn = headers.indexOfFirst { it == "shares" || it == "stuck" || it == "anteile" }
-    val priceColumn = headers.indexOfFirst { it == "price" || it == "kurs" }
-    val currencyColumn = headers.indexOfFirst { it == "currency" || it == "waehrung" }
-    val nativeTradeShape = officialTradeRepublicCsv && symbolColumn >= 0 && sharesColumn >= 0 && priceColumn >= 0
-    require(dateColumn >= 0 && (amountColumn >= 0 || creditColumn >= 0 || debitColumn >= 0)) { "In der CSV fehlen Buchungsdatum oder Betrag." }
+    return parseBankRows(rows ?: emptyList())
+}
 
-    val duplicateOrdinals = mutableMapOf<String, Int>()
-    val nativeTradeRows = mutableListOf<NativeTradeRow>()
-    val parsed = rows.drop(headerIndex + 1).asSequence().filter { it.any(String::isNotBlank) }.mapNotNull { row ->
+private fun parseBankRows(rows: List<List<String>>): ParsedBankStatement {
+    val headerIndex = rows.indexOfFirst { BankCsvColumns(it).isBookingHeader }
+    require(headerIndex >= 0) { "Die Datei sieht nicht wie ein unterstützter Umsatzexport aus (C24, comdirect, DKB, ING, N26, Trade Republic)." }
+    val header = rows[headerIndex]
+    val columns = BankCsvColumns(header)
+    val titleIban = rows.take(headerIndex).flatten()
+        .firstNotNullOfOrNull { csvIban.matchEntire(it.replace(" ", ""))?.value }.orEmpty()
+
+    val ids = StatementIds()
+    val trades = mutableListOf<NativeTradeRow>()
+    val transactions = rows.drop(headerIndex + 1).mapNotNull { row ->
         fun value(index: Int): String = row.getOrNull(index)?.trim().orEmpty()
-        val rawDate = value(dateColumn)
-        if (rawDate.isBlank()) return@mapNotNull null
-        val date = parseBankCsvDate(rawDate) ?: error("Ungültiges Buchungsdatum in der CSV: $rawDate")
-        val signedAmount = when {
-            creditColumn >= 0 || debitColumn >= 0 -> {
-                val incoming = value(creditColumn).takeIf(String::isNotBlank)?.let(::parseBankCsvMoneyCents) ?: 0L
-                val outgoing = value(debitColumn).takeIf(String::isNotBlank)?.let(::parseBankCsvMoneyCents) ?: 0L
-                require(incoming >= 0 && outgoing >= 0 && (incoming == 0L) != (outgoing == 0L)) {
+        val rawDate = value(columns.date)
+        if (rawDate.isBlank() || row == header || listOf(rawDate, value(columns.status)).any { it.lowercase() in pendingMarkers }) return@mapNotNull null
+        val moneyColumns = listOf(columns.amount, columns.credit, columns.debit)
+        val date = parseBankCsvDate(rawDate)
+        if (date == null) {
+            // Balance lines and footers have text instead of a date and no amount.
+            if (moneyColumns.all { value(it).isBlank() }) return@mapNotNull null
+            error("Ungültiges Buchungsdatum in der CSV: $rawDate")
+        }
+        val type = value(columns.type)
+        val counterparty = value(columns.counterparty).ifBlank { value(columns.counterpartyName) }
+        if (columns.hasTrades) parseBankCsvQuantity(value(columns.shares))?.takeIf { it > 0.0 }?.let { shares ->
+            trades += NativeTradeRow(
+                id = value(columns.transactionId),
+                type = type,
+                isin = value(columns.symbol),
+                name = counterparty,
+                shares = shares,
+                priceMinor = parseBankCsvQuantity(value(columns.price))?.let { (it * 100).roundToLong() },
+                currency = value(columns.currency).ifBlank { "EUR" },
+                date = date
+            )
+        }
+
+        fun money(index: Int) = parseBankCsvMoneyCents(value(index), decimalPoint = columns.isTradeRepublicExport)
+        val amount = when {
+            columns.isTradeRepublicExport -> money(columns.amount) + money(columns.fee) + money(columns.tax)
+            columns.credit >= 0 || columns.debit >= 0 -> {
+                val incoming = money(columns.credit)
+                val outgoing = kotlin.math.abs(money(columns.debit))
+                require(incoming >= 0 && (incoming == 0L || outgoing == 0L)) {
                     "Eine CSV-Buchung muss genau einen positiven Zahlungseingang oder -ausgang enthalten."
                 }
-                if (incoming > 0) incoming else -outgoing
+                incoming - outgoing
             }
-            else -> {
-                val rawAmount = value(amountColumn)
-                val amount = if (nativeTradeShape && rawAmount.isBlank()) 0L else parseBankCsvMoneyCents(rawAmount)
-                if (!officialTradeRepublicCsv) amount
-                else amount + listOf(feeColumn, taxColumn)
-                    .filter { it >= 0 }
-                    .sumOf { index -> value(index).takeIf(String::isNotBlank)?.let(::parseBankCsvMoneyCents) ?: 0L }
-            }
+            else -> money(columns.amount)
         }
-        val type = value(typeColumn)
-        val counterparty = value(counterpartyColumn).ifBlank { value(counterpartyNameColumn) }
-        val purpose = (purposeColumns.map(::value) + listOf(value(detailColumn))).filter(String::isNotBlank).distinct()
-        val description = (listOf(type) + purpose).filter(String::isNotBlank).distinct().joinToString(" · ").take(800)
-        val iban = value(ibanColumn)
-        val sourceId = value(transactionIdColumn)
-        if (nativeTradeShape && typeColumn >= 0) {
-            parseBankCsvQuantity(value(sharesColumn))?.takeIf { it > 0.0 }?.let { shares ->
-                nativeTradeRows += NativeTradeRow(
-                    id = sourceId,
-                    type = type,
-                    isin = value(symbolColumn),
-                    name = counterparty,
-                    shares = shares,
-                    priceMinor = priceColumn.takeIf { it >= 0 }?.let { index -> value(index).takeIf(String::isNotBlank)?.let(::parseBankCsvMoneyCents) },
-                    currency = value(currencyColumn).ifBlank { "EUR" },
-                    date = date
-                )
-            }
+        if (amount == 0L) return@mapNotNull null
+        val currency = value(columns.currency)
+        require(currency.isBlank() || currency.equals("EUR", ignoreCase = true) || currency == "€") {
+            "Dieser Kontoimport unterstützt derzeit nur EUR (gefunden: $currency)."
         }
-        if (signedAmount == 0L) return@mapNotNull null
-        val stableFields = if (sourceId.isNotBlank()) listOf(sourceId) else listOf(iban, date, signedAmount.toString(), counterparty, description)
-        val stableKey = stableFields.joinToString("\u001f")
-        val ordinal = duplicateOrdinals.getOrDefault(stableKey, 0)
-        duplicateOrdinals[stableKey] = ordinal + 1
-        val id = MessageDigest.getInstance("SHA-256").digest("$stableKey\u001f$ordinal".toByteArray(Charsets.UTF_8))
-            .joinToString("") { byte -> "%02x".format(byte) }
-        BankTransaction(id, iban, date, counterparty.ifBlank { "Unbekannter Zahlungspartner" }, description, signedAmount, value(referenceColumn))
-    }.toList()
-    require(parsed.isNotEmpty() || nativeTradeRows.isNotEmpty()) { "Die CSV-Datei enthält keine importierbaren Buchungen oder Depotdaten." }
-    require(parsed.size <= MAX_BANK_CSV_ROWS) { "Die CSV-Datei enthält mehr als $MAX_BANK_CSV_ROWS Buchungen." }
-    return ParsedBankStatement(parsed.map(BankTransaction::accountIban).filter(String::isNotBlank).distinct(), parsed, aggregateNativeTradeRepublicPositions(nativeTradeRows))
+
+        val description = (listOf(type) + columns.purposes.map(::value)).filter(String::isNotBlank).distinct().joinToString(" · ").take(800)
+        val partnerIban = value(columns.partnerIban)
+        val sourceId = value(columns.transactionId)
+        // The id keeps the fields of earlier versions, so statements imported back then are still recognised.
+        val partner = counterparty
+            .ifBlank { value(columns.otherCounterparty) }
+            .ifBlank { value(if (amount > 0) columns.payer else columns.payee) }
+            .ifBlank { comdirectPartner.find(description)?.groupValues?.get(1).orEmpty() }
+        BankTransaction(
+            id = if (sourceId.isNotBlank()) ids.next(sourceId) else ids.next(partnerIban, date, amount.toString(), counterparty, description),
+            accountIban = value(columns.ownIban).replace(" ", "").ifBlank { titleIban },
+            date = date,
+            counterparty = partner.ifBlank { "Unbekannter Zahlungspartner" },
+            description = description,
+            amountCents = amount,
+            reference = value(columns.reference)
+        )
+    }
+    require(transactions.isNotEmpty() || trades.isNotEmpty()) { "Die CSV-Datei enthält keine importierbaren Buchungen oder Depotdaten." }
+    require(transactions.size <= MAX_BANK_CSV_ROWS) { "Die CSV-Datei enthält mehr als $MAX_BANK_CSV_ROWS Buchungen." }
+    return ParsedBankStatement(
+        transactions.map(BankTransaction::accountIban).filter(String::isNotBlank).distinct(),
+        transactions,
+        aggregateNativeTradeRepublicPositions(trades)
+    )
 }
 
 private data class NativeTradeRow(
@@ -367,7 +410,7 @@ private fun aggregateNativeTradeRepublicPositions(rows: List<NativeTradeRow>): L
 }
 
 internal const val LOCAL_TRADE_REPUBLIC_ACCOUNT_ID = "local:trade-republic-csv"
-private const val LOCAL_TRADE_REPUBLIC_CONNECTION_ID = "local:trade-republic-csv"
+internal const val LOCAL_TRADE_REPUBLIC_CONNECTION_ID = "local:trade-republic-csv"
 
 private fun decodeBankCsv(bytes: ByteArray): String {
     val decoded = when {
@@ -421,24 +464,39 @@ private fun parseBankCsvDate(value: String): String? = runCatching { LocalDate.p
     ?: runCatching {
         val parts = value.trim().split('.', '/')
         require(parts.size == 3)
-        LocalDate.of(parts[2].toInt(), parts[1].toInt(), parts[0].toInt()).toString()
+        LocalDate.of(parts[2].toInt() + if (parts[2].length == 2) 2000 else 0, parts[1].toInt(), parts[0].toInt()).toString()
     }.getOrNull()
     ?: runCatching {
         val serial = value.trim().toDouble().toLong()
-        require(serial in 1..100_000)
+        require(serial in 20_000..100_000) // 1954 to 2173
         LocalDate.of(1899, 12, 30).plusDays(serial).toString()
     }.getOrNull()
 
-private fun parseBankCsvMoneyCents(value: String): Long {
-    val cleaned = value.trim().replace("€", "").replace("EUR", "", ignoreCase = true).replace("\u00a0", "").replace("\u202f", "").replace(" ", "")
+/**
+ * Reads German and English notation. The last separator is the decimal one; a lone separator before
+ * exactly three digits could mean either, so it is refused unless the export is known to use points.
+ */
+private fun parseBankCsvMoneyCents(value: String, decimalPoint: Boolean): Long {
+    val cleaned = value.replace("€", "").replace("EUR", "", ignoreCase = true).replace('−', '-')
+        .replace(Regex("[\\s\\u00a0\\u202f'’]"), "")
     if (cleaned.isBlank()) return 0L
-    val normalized = if (cleaned.contains(',')) cleaned.replace(".", "").replace(',', '.') else cleaned
-    return BigDecimal(normalized).setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact()
+    val lastSeparator = cleaned.indexOfLast { it == ',' || it == '.' }
+    val separators = cleaned.filter { it == ',' || it == '.' }
+    val isGroupingOnly = separators.length > 1 && separators.toSet().size == 1
+    if (lastSeparator < 0 || (decimalPoint && separators == ".")) return exactCents(cleaned)
+    require(isGroupingOnly || cleaned.length - lastSeparator - 1 != 3) { "Der Betrag $value ist nicht eindeutig: Tausender- oder Dezimalzeichen?" }
+    val integer = if (isGroupingOnly) cleaned else cleaned.substring(0, lastSeparator)
+    require(integer.none { it == ',' || it == '.' } || groupedInteger.matches(integer)) { "Ungültiger Betrag in der CSV: $value" }
+    val decimals = if (isGroupingOnly) "" else cleaned.substring(lastSeparator + 1)
+    return exactCents(integer.replace(",", "").replace(".", "") + "." + decimals)
 }
+
+private val groupedInteger = Regex("[+-]?\\d{1,3}(?:[.,]\\d{3})+")
 
 private fun parseBankCsvQuantity(value: String): Double? {
     if (value.isBlank()) return null
     val cleaned = value.trim().replace("\u00a0", "").replace(" ", "")
     val normalized = if (cleaned.contains(',')) cleaned.replace(".", "").replace(',', '.') else cleaned
-    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    // Exports write sold shares with or without a minus sign; the booking type decides the direction.
+    return normalized.toDoubleOrNull()?.takeIf(Double::isFinite)?.let { kotlin.math.abs(it) }
 }

@@ -2,7 +2,7 @@
 
 Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgestellt; die App lädt Updates direkt aus dem öffentlichen GitHub-Release und verifiziert SHA-256, Paket-ID, Versionscode und Signaturzertifikat, bevor sie Android den Paketinstaller anzeigt.
 
-## Unveröffentlicht
+## v0.85.0 – 22.12.2026
 
 - PDF-Kontoauszüge von C24, comdirect und Trade Republic werden im tatsächlichen Layout der Banken gelesen. Der Import prüft, ob die Buchungen vom Anfangs- zum Endsaldo passen, und bricht sonst ab.
 - Sicherungen mit Buchungen aus MT940-Dateien oder Live-Verbindungen lassen sich wiederherstellen.
@@ -11,6 +11,7 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 - CSV: „1,230.00“ und „1.200“ werden nicht mehr falsch gelesen, der Saldo gilt nie als Betrag, und die Exporte von ING, DKB und N26 werden erkannt.
 - Rechnungen werden nur noch bei passender Nummer, passendem Kunden oder genau passendem Betrag vorgeschlagen.
 - Beim Löschen des Anbieterprofils bleibt das lokal importierte Trade-Republic-Depot erhalten.
+- Version 102 / 0.85.0.
 
 ## v0.84.0 – 22.09.2026
 

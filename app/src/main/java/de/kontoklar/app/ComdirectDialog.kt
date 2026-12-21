@@ -92,6 +92,7 @@ internal class ComdirectSession(private val client: ComdirectClient) : ViewModel
     }
 
     fun close() {
+        if (busy) return
         open = false
         login = null
         snapshot = null

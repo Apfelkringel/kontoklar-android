@@ -328,10 +328,12 @@ private fun KontoKlarApp(comdirect: ComdirectSession) {
         // Saved before shown, so a failed save can be repeated without losing the new bookings.
         if (fresh.isNotEmpty()) store.saveBankTransactions(merged)
         bankTransactions = merged
-        bankAccounts = bankAccounts.filterNot { it.connectionId == snapshot.connection.id } + snapshot.accounts
-        bankSecurities = bankSecurities.filterNot { it.connectionId == snapshot.connection.id } + snapshot.securities
-        store.saveBankAccounts(bankAccounts)
-        store.saveBankSecurities(bankSecurities)
+        val accounts = bankAccounts.filterNot { it.connectionId == snapshot.connection.id } + snapshot.accounts
+        store.saveBankAccounts(accounts)
+        bankAccounts = accounts
+        val securities = bankSecurities.filterNot { it.connectionId == snapshot.connection.id } + snapshot.securities
+        store.saveBankSecurities(securities)
+        bankSecurities = securities
         liveBankConnections = liveBankConnections.map { if (it.id == snapshot.connection.id) snapshot.connection else it }
         return fresh.size
     }

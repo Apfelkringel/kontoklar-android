@@ -15,6 +15,8 @@ const TARGET_BANKS = [
   { key: "trade-republic", search: "Trade Republic", label: "Trade Republic" },
 ] as const;
 const MAX_JSON_BYTES = 64 * 1024;
+// A page of 100 transactions with long purposes is far larger than an app request.
+const MAX_PROVIDER_JSON_BYTES = 8 * 1024 * 1024;
 const TRANSACTIONS_PER_PAGE = 100;
 const MAX_TRANSACTION_PAGES = 50;
 const ALLOWED_ACCOUNT_TYPES = new Set(["CHECKING", "SAVINGS", "CREDIT_CARD", "SECURITY"]);
@@ -34,8 +36,23 @@ export default {
     try {
       const identity = await authenticate(request, env);
       await applyInstallationRateLimit(env, identity.hash);
-      const accessToken = await userAccessToken(identity, env);
       const path = url.pathname;
+
+      if (request.method === "DELETE" && path === "/v1/profile") {
+        // Without a provider user there is nothing to delete at finAPI, and creating one just for that would be wrong.
+        if (identity.row.provider_user_ready) {
+          const accessToken = await userAccessToken(identity, env);
+          await providerFetch(env, "access", "/api/v2/bankConnections", accessToken, undefined, "DELETE");
+          await providerFetch(env, "access", "/api/v2/users", accessToken, undefined, "DELETE");
+        }
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM sync_tasks WHERE installation_hash = ?").bind(identity.hash),
+          env.DB.prepare("DELETE FROM installations WHERE installation_hash = ?").bind(identity.hash),
+        ]);
+        return new Response(null, { status: 204, headers: securityHeaders() });
+      }
+
+      const accessToken = await userAccessToken(identity, env);
 
       if (request.method === "GET" && path === "/v1/banks") {
         return json({ banks: await supportedBanks(accessToken, env) });
@@ -101,16 +118,6 @@ export default {
         if (request.method === "GET" && !isSync) {
           return json(await connectionSnapshot(connection, accessToken, env));
         }
-      }
-
-      if (request.method === "DELETE" && path === "/v1/profile") {
-        await providerFetch(env, "access", "/api/v2/bankConnections", accessToken, undefined, "DELETE");
-        await providerFetch(env, "access", "/api/v2/users", accessToken, undefined, "DELETE");
-        await env.DB.batch([
-          env.DB.prepare("DELETE FROM sync_tasks WHERE installation_hash = ?").bind(identity.hash),
-          env.DB.prepare("DELETE FROM installations WHERE installation_hash = ?").bind(identity.hash),
-        ]);
-        return new Response(null, { status: 204, headers: securityHeaders() });
       }
 
       return json({ error: "Route nicht gefunden." }, 404);
@@ -344,7 +351,7 @@ async function connectionSnapshot(
   }
   if (hasMoreTransactions) throw new HttpError(502, "Der Abruf der Umsätze hat das sichere Seitenlimit erreicht. Bitte erneut synchronisieren.");
 
-  const securityAccountIds = accounts.filter((account) => account.type === "Security").map((account) => String(account.id));
+  const securityAccountIds = accounts.filter((account) => String(account.type).toUpperCase() === "SECURITY").map((account) => String(account.id));
   const securities: ProviderRow[] = [];
   let hasMoreSecurities = false;
   for (let page = 1; page <= MAX_TRANSACTION_PAGES && securityAccountIds.length > 0; page++) {
@@ -566,7 +573,7 @@ function providerError(status: number): HttpError {
 }
 
 async function responseJson<T>(response: Response): Promise<T> {
-  const text = await readLimitedText(response.body, MAX_JSON_BYTES, "Die Antwort des Anbieters ist unerwartet groß.");
+  const text = await readLimitedText(response.body, MAX_PROVIDER_JSON_BYTES, 502, "Die Antwort des Anbieters ist unerwartet groß.");
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -581,7 +588,7 @@ async function responseJson<T>(response: Response): Promise<T> {
 async function readJson(request: Request): Promise<Record<string, unknown>> {
   const length = Number(request.headers.get("Content-Length") ?? 0);
   if (length > MAX_JSON_BYTES) throw new HttpError(413, "Anfrage ist zu groß.");
-  const raw = await readLimitedText(request.body, MAX_JSON_BYTES, "Anfrage ist zu groß.");
+  const raw = await readLimitedText(request.body, MAX_JSON_BYTES, 413, "Anfrage ist zu groß.");
   if (!raw) return {};
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -604,7 +611,7 @@ function parseAccountTypes(value: unknown): string[] {
   return accountTypes;
 }
 
-async function readLimitedText(stream: ReadableStream<Uint8Array> | null, limit: number, message: string): Promise<string> {
+async function readLimitedText(stream: ReadableStream<Uint8Array> | null, limit: number, status: number, message: string): Promise<string> {
   if (!stream) return "";
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
@@ -616,7 +623,7 @@ async function readLimitedText(stream: ReadableStream<Uint8Array> | null, limit:
       total += value.byteLength;
       if (total > limit) {
         await reader.cancel();
-        throw new HttpError(413, message);
+        throw new HttpError(status, message);
       }
       chunks.push(value);
     }

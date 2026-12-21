@@ -345,7 +345,7 @@ test("creates a provider-hosted bank consent and normalizes linked EUR transacti
       assert.equal(url.searchParams.get("bankConnectionIds"), "987");
       return Response.json({ accounts: [
         { id: 77, iban: "DE02120300000000202051", accountType: "Checking", accountName: "C24 Giro", accountCurrency: "EUR", balance: 1250.5, balanceDate: "2026-09-16" },
-        { id: 88, accountType: "Security", accountName: "TR Depot", accountCurrency: "EUR", balance: 503.25 },
+        { id: 88, accountType: "SECURITY", accountName: "TR Depot", accountCurrency: "EUR", balance: 503.25 },
       ] });
     }
     if (url.pathname === "/api/v2/transactions") {
@@ -373,7 +373,7 @@ test("creates a provider-hosted bank consent and normalizes linked EUR transacti
       id: "987", bankName: "C24", status: "READY",
       accounts: [
         { id: "77", type: "Checking", name: "C24 Giro", currency: "EUR", balanceMinor: 125050, asOfDate: "2026-09-16" },
-        { id: "88", type: "Security", name: "TR Depot", currency: "EUR", balanceMinor: 50325, asOfDate: "" },
+        { id: "88", type: "SECURITY", name: "TR Depot", currency: "EUR", balanceMinor: 50325, asOfDate: "" },
       ],
       transactions: [{ id: "77:456", accountIban: "DE02120300000000202051", date: "2026-09-15", counterparty: "Stadtwerke", description: "Abschlag", amountCents: -1234, reference: "ref-1" }],
       securities: [{ id: "900", accountId: "88", connectionId: "987", name: "ETF Muster", isin: "IE00TEST1234", wkn: "", quantityNominal: 2.5, quantityType: "PIECE", quoteType: "ACTUAL", quoteMinor: 10025, quoteCurrency: "EUR", marketValueMinor: 25063, marketValueCurrency: "EUR", profitOrLossMinor: 1230, quoteDate: "2026-09-15" }],
@@ -404,7 +404,7 @@ test("fetches transaction pages beyond the former five-page cutoff", async () =>
       const page = Number(url.searchParams.get("page"));
       requestedPages.push(page);
       const transactions = page < 6
-        ? Array.from({ length: 100 }, (_, index) => ({ id: `${page}-${index}`, accountId: 77, amount: 1, currency: "EUR", bankBookingDate: "2026-09-16" }))
+        ? Array.from({ length: 100 }, (_, index) => ({ id: `${page}-${index}`, accountId: 77, amount: 1, currency: "EUR", bankBookingDate: "2026-09-16", purpose: "x".repeat(1_000) }))
         : [{ id: "last", accountId: 77, amount: 1, currency: "EUR", bankBookingDate: "2026-09-16" }];
       return Response.json({ transactions, paging: { page, perPage: 100, pageCount: 6, totalCount: 501 } });
     }
@@ -515,6 +515,7 @@ test("deletes the finAPI bank profile and server-side installation data on reque
       return Response.json({ access_token: grant === "client_credentials" ? "client-token" : "user-token" });
     }
     if (url.pathname === "/api/v2/users" && init?.method === "POST") return Response.json({ id: "user" }, { status: 201 });
+    if (url.pathname === "/api/v2/bankConnections" && init?.method === "GET") return Response.json({ bankConnections: [] });
     if (url.pathname === "/api/v2/bankConnections" && init?.method === "DELETE") {
       deletedPaths.push(url.pathname);
       return new Response(null, { status: 204 });
@@ -527,14 +528,31 @@ test("deletes the finAPI bank profile and server-side installation data on reque
   };
 
   try {
-    const response = await worker.fetch(new Request("https://api.test/v1/profile", {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${"D".repeat(43)}`, "CF-Connecting-IP": "192.0.2.13" },
-    }), env as never, {} as never);
+    const headers = { Authorization: `Bearer ${"D".repeat(43)}`, "CF-Connecting-IP": "192.0.2.13" };
+    await worker.fetch(new Request("https://api.test/v1/connections", { headers }), env as never, {} as never);
+    const response = await worker.fetch(new Request("https://api.test/v1/profile", { method: "DELETE", headers }), env as never, {} as never);
     assert.equal(response.status, 204);
     assert.deepEqual(deletedPaths, ["/api/v2/bankConnections", "/api/v2/users"]);
     assert.equal(env.DB.installations.size, 0);
     assert.equal(env.DB.syncTasks.size, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("deletes the installation without contacting finAPI when no provider user exists", async () => {
+  const env = baseEnv();
+  const originalFetch = globalThis.fetch;
+  let providerCalls = 0;
+  globalThis.fetch = async () => { providerCalls++; return Response.json({}, { status: 500 }); };
+  try {
+    const response = await worker.fetch(new Request("https://api.test/v1/profile", {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${"E".repeat(43)}`, "CF-Connecting-IP": "192.0.2.14" },
+    }), env as never, {} as never);
+    assert.equal(response.status, 204);
+    assert.equal(providerCalls, 0);
+    assert.equal(env.DB.installations.size, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }

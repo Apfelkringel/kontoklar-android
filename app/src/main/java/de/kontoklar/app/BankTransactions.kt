@@ -3,8 +3,6 @@ package de.kontoklar.app
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.math.BigDecimal
-import java.math.RoundingMode
-import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.YearMonth
 import org.xmlpull.v1.XmlPullParser
@@ -67,13 +65,34 @@ data class ParsedBankStatement(
     val securities: List<BankSecurityPosition> = emptyList()
 )
 
+private val plainAmount = Regex("[+-]?(?:\\d{1,15}(?:\\.\\d{0,20})?|\\.\\d{1,20})")
+
+/** Converts a plain decimal without loss. Exponents are refused, because "1E999999999" would exhaust the memory. */
+internal fun exactCents(amount: String): Long {
+    require(plainAmount.matches(amount)) { "Ungültiger Betrag: ${amount.take(40)}" }
+    val cents = BigDecimal(amount).movePointRight(2).stripTrailingZeros()
+    require(cents.scale() <= 0) { "Der Betrag $amount hat mehr als zwei Nachkommastellen." }
+    return cents.longValueExact()
+}
+
+internal fun importResultText(statement: ParsedBankStatement, newTransactions: Int): String {
+    val account = statement.accountIbans.singleOrNull()?.takeLast(4)?.let { " · Konto ••••$it" }.orEmpty()
+    val positions = statement.securities.size
+    return when {
+        newTransactions > 0 && positions > 0 -> "$newTransactions Bankumsätze und $positions Depotpositionen importiert$account"
+        newTransactions > 0 -> "$newTransactions Bankumsätze importiert$account"
+        positions > 0 -> "$positions Depotpositionen aktualisiert. Keine neuen Bankumsätze."
+        else -> "Alle Buchungen aus diesem Kontoauszug wurden bereits importiert."
+    }
+}
+
 private const val MAX_CAMT_BYTES = 20L * 1024 * 1024
 private const val CAMT_ENTRY_LIMIT = 50_000
 
 fun parseCamt053(input: InputStream): ParsedBankStatement {
     val parser = XmlPullParserFactory.newInstance().newPullParser().apply {
         setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-        setInput(LimitedCamtInputStream(input, MAX_CAMT_BYTES), "UTF-8")
+        setInput(LimitedCamtInputStream(input, MAX_CAMT_BYTES), null) // null: use the encoding the document declares
     }
     val root = parser.readCamtRoot()
     require(root.name == "Document") { "Die Datei ist kein CAMT-Kontoauszug (ISO 20022)." }
@@ -83,23 +102,27 @@ fun parseCamt053(input: InputStream): ParsedBankStatement {
         statement.path("Acct", "Id", "IBAN")?.text?.takeIf(String::isNotBlank)
             ?: statement.path("Acct", "Id", "Othr", "Id")?.text?.takeIf(String::isNotBlank)
     }.distinct()
+    val ids = StatementIds()
     val transactions = statements.flatMap { statement ->
         val iban = statement.path("Acct", "Id", "IBAN")?.text?.ifBlank { null }
             ?: statement.path("Acct", "Id", "Othr", "Id")?.text.orEmpty()
-        statement.children("Ntry").mapNotNull { entry -> parseCamtEntry(entry, iban) }
+        statement.children("Ntry").mapNotNull { entry -> parseCamtEntry(entry, iban, ids) }
     }
     require(transactions.isNotEmpty()) { "Der CAMT-Kontoauszug enthält keine unterstützten Buchungen in EUR." }
     require(transactions.size <= CAMT_ENTRY_LIMIT) { "Der Kontoauszug enthält mehr als $CAMT_ENTRY_LIMIT Buchungen." }
-    return ParsedBankStatement(accounts, transactions.distinctBy(BankTransaction::id))
+    return ParsedBankStatement(accounts, transactions)
 }
 
-private fun parseCamtEntry(entry: CamtNode, iban: String): BankTransaction? {
+private fun parseCamtEntry(entry: CamtNode, iban: String, ids: StatementIds): BankTransaction? {
+    // Pending entries change or disappear before they are booked.
+    val status = entry.path("Sts", "Cd")?.text ?: entry.child("Sts")?.text.orEmpty()
+    if (status == "PDNG" || status == "INFO") return null
     val amountNode = entry.child("Amt") ?: error("Eine CAMT-Buchung enthält keinen Betrag.")
     val currency = amountNode.attributes["Ccy"].orEmpty()
     require(currency == "EUR") { "Dieser Kontoimport unterstützt derzeit nur EUR (gefunden: ${currency.ifBlank { "keine Währung" }})." }
-    val magnitude = BigDecimal(amountNode.text).setScale(2, RoundingMode.UNNECESSARY)
-        .movePointRight(2).longValueExact()
-    require(magnitude > 0) { "Eine Buchung im Kontoauszug hat einen ungültigen Betrag." }
+    val magnitude = exactCents(amountNode.text)
+    require(magnitude >= 0) { "Eine Buchung im Kontoauszug hat einen ungültigen Betrag." }
+    if (magnitude == 0L) return null
     val indicator = entry.child("CdtDbtInd")?.text.orEmpty()
     require(indicator == "CRDT" || indicator == "DBIT") { "Eine Buchung enthält keine gültige Soll/Haben-Kennzeichnung." }
     val amount = if (indicator == "CRDT") magnitude else -magnitude
@@ -130,26 +153,24 @@ private fun parseCamtEntry(entry: CamtNode, iban: String): BankTransaction? {
     val additional = entry.child("AddtlNtryInf")?.text?.ifBlank { null }.orEmpty()
     val description = listOf(remittance, additional).filter(String::isNotBlank).distinct().joinToString(" · ").take(800)
     val fingerprint = listOf(iban, bookingDate, amount.toString(), counterparty, description, reference).joinToString("\u001f")
-    val id = MessageDigest.getInstance("SHA-256").digest(fingerprint.toByteArray(Charsets.UTF_8))
-        .joinToString("") { byte -> "%02x".format(byte) }
+    val id = ids.nextKeepingFirst(fingerprint)
     return BankTransaction(id, iban, bookingDate, counterparty.ifBlank { "Unbekannter Zahlungspartner" }, description, amount, reference)
 }
 
+/** Suggests an invoice only on evidence: its number, its customer or exactly the outstanding amount. */
 fun suggestInvoiceMatch(transaction: BankTransaction, invoices: List<Invoice>): Invoice? {
     if (transaction.amountCents <= 0 || transaction.matchedInvoiceId != null) return null
-    val candidates = invoices.filter {
-        it.status != "Entwurf" && transaction.amountCents <= invoiceOutstandingCents(it)
-    }
-    if (candidates.isEmpty()) return null
-    fun score(invoice: Invoice): Int {
-        val evidence = listOf(transaction.counterparty, transaction.description, transaction.reference)
-        var result = 1
-        if (invoice.number.isNotBlank() && evidence.any { it.contains(invoice.number, ignoreCase = true) }) result += 10
-        if (invoice.customer.isNotBlank() && evidence.any { it.contains(invoice.customer, ignoreCase = true) }) result += 5
-        return result
-    }
-    val ranked = candidates.map { it to score(it) }.sortedByDescending { it.second }
-    return ranked.first().first.takeIf { ranked.size == 1 || ranked[0].second > ranked[1].second }
+    val evidence = listOf(transaction.counterparty, transaction.description, transaction.reference)
+    fun mentions(value: String) = value.isNotBlank() &&
+        Regex("(?<![\\p{L}\\p{N}])${Regex.escape(value.trim())}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).let { word -> evidence.any(word::containsMatchIn) }
+    fun score(invoice: Invoice): Int =
+        (if (mentions(invoice.number)) 10 else 0) +
+            (if (mentions(invoice.customer)) 5 else 0) +
+            (if (transaction.amountCents == invoiceOutstandingCents(invoice)) 1 else 0)
+    val ranked = invoices
+        .filter { it.status != "Entwurf" && transaction.amountCents <= invoiceOutstandingCents(it) }
+        .map { it to score(it) }.filter { it.second > 0 }.sortedByDescending { it.second }
+    return ranked.firstOrNull()?.first?.takeIf { ranked.size == 1 || ranked[0].second > ranked[1].second }
 }
 
 fun suggestExpenseMatch(

@@ -55,10 +55,14 @@ class BankPortfolioPersistenceTest {
                 quoteDate = "2026-09-15"
             )
         )
+        val transactions = listOf("a".repeat(64), "mt940:${"b".repeat(64)}", "live:77:900").map { id ->
+            BankTransaction(id, "DE02120300000000202051", "2026-09-16", "Stadtwerke", "Abschlag", -8742, "")
+        }
 
         try {
             store.saveBankAccounts(accounts)
             store.saveBankSecurities(positions)
+            store.saveBankTransactions(transactions)
 
             val rawPreferences = context.getSharedPreferences("kontoklar_data_v1", Context.MODE_PRIVATE)
             assertTrue(rawPreferences.getString("bank_accounts", "")!!.startsWith("KKENC1:"))
@@ -71,8 +75,10 @@ class BankPortfolioPersistenceTest {
 
             store.saveBankAccounts(emptyList())
             store.saveBankSecurities(emptyList())
+            store.saveBankTransactions(emptyList())
             store.restoreSnapshot(snapshot)
 
+            assertEquals(transactions, store.bankTransactions())
             assertEquals(accounts, store.bankAccounts())
             assertEquals(positions, store.bankSecurities())
 

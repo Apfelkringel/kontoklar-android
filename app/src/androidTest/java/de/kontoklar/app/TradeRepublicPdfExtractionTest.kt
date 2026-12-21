@@ -29,8 +29,8 @@ class TradeRepublicPdfExtractionTest {
                     "TRADE REPUBLIC BANK GMBH",
                     "ACCOUNT TRANSACTIONS",
                     "DATE TYPE DESCRIPTION MONEY IN MONEY OUT BALANCE",
-                    "01 Apr 2026 Transfer Incoming main bank 800.00 800.00",
-                    "02 Apr 2026 Card Transaction Market 42.90 757.10"
+                    "01 Apr 2026 Transfer Incoming main bank €800.00 €800.00",
+                    "02 Apr 2026 Card Transaction Market €42.90 €757.10"
                 ).forEachIndexed { index, line ->
                     if (index > 0) stream.newLineAtOffset(0f, -14f)
                     stream.showText(line)
@@ -40,7 +40,7 @@ class TradeRepublicPdfExtractionTest {
             document.save(pdf)
         }
 
-        val parsed = parseTradeRepublicStatementPdf(ByteArrayInputStream(pdf.toByteArray()), context)
+        val parsed = parseBankStatementPdf(ByteArrayInputStream(pdf.toByteArray()), context)
 
         assertEquals(listOf(80_000L, -4_290L), parsed.transactions.map(BankTransaction::amountCents))
         assertEquals(listOf("2026-04-01", "2026-04-02"), parsed.transactions.map(BankTransaction::date))

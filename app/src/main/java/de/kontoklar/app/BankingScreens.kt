@@ -65,7 +65,7 @@ fun BankingScreen(
     onDeleteConnection: (LiveBankConnection) -> Unit,
     onDeleteBankProfile: () -> Unit,
     onImportStatement: () -> Unit,
-    onOpenComdirectApi: () -> Unit,
+    onConnectComdirect: () -> Unit,
     onOpenCommunityUrl: (String) -> Unit,
     onMatchInvoice: (BankTransaction, Invoice) -> Unit,
     onMatchExpense: (BankTransaction, Expense) -> Unit,
@@ -123,9 +123,8 @@ fun BankingScreen(
                     OutlinedButton(onClick = { communityGuideOpen = false; onImportStatement() }) { Text("C24-Datei auswählen") }
                     TextButton(onClick = { onOpenCommunityUrl("https://hilfe.c24.de/hc/de/articles/360017014279-Wie-ist-PSD2-bei-der-C24-Bank-umgesetzt") }) { Text("C24-Hinweise öffnen") }
                     Text("comdirect", color = Ink, fontWeight = FontWeight.Bold)
-                    Text("CSV-Export direkt importieren. Für das kostenlose eigene API-Konto Clientdaten bei comdirect registrieren; PIN und Client-Secret gehören niemals in KontoKlar.", color = Muted, fontSize = 11.sp)
+                    Text("CSV-Export oder Finanzreport-PDF importieren. Alternativ ruft KontoKlar das Konto über „comdirect direkt abrufen“ selbst ab.", color = Muted, fontSize = 11.sp)
                     OutlinedButton(onClick = { communityGuideOpen = false; onImportStatement() }) { Text("comdirect-Datei auswählen") }
-                    TextButton(onClick = onOpenComdirectApi) { Text("comdirect API öffnen") }
                     Text("Trade Republic", color = Ink, fontWeight = FontWeight.Bold)
                     Text("Zuerst den offiziellen Transaktions-CSV-Export oder Kontoauszug-PDF aus Trade Republic verwenden. Falls der Export bei deinem Konto noch fehlt, kann außerhalb der App das kostenlose pytr-Tool eine CSV erzeugen.", color = Muted, fontSize = 11.sp)
                     OutlinedButton(onClick = { communityGuideOpen = false; onImportStatement() }) { Text("Trade-Republic-Datei auswählen") }
@@ -213,7 +212,7 @@ fun BankingScreen(
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Bank direkt verbinden", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Freigabe bei deiner Bank · Zugangsdaten nicht in KontoKlar eingeben", color = Muted, fontSize = 11.sp)
+                            Text("Du gibst jeden Zugriff bei deiner Bank frei", color = Muted, fontSize = 11.sp)
                         }
                         if (bankingConfigured) TextButton(onClick = onRefreshConnections, enabled = !bankingBusy) { Text("Aktualisieren") }
                     }
@@ -240,16 +239,15 @@ fun BankingScreen(
                             }
                         }
                     }
+                    OutlinedButton(onClick = onConnectComdirect, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Text("comdirect direkt abrufen")
+                    }
                     if (!bankingConfigured) {
                         Text("Eigene kostenlose Lösung aktiv: KontoKlar verarbeitet deine Auszüge direkt auf dem Gerät – ohne finAPI, Abo oder Bankzugang.", color = Forest, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             Text("Unterstützt werden CAMT.053, MT940/Swift, C24-/comdirect-CSV, C24-Excel (.xlsx), C24-/comdirect-Finanzreport-PDFs, Trade-Republic-PDFs, der offizielle Trade-Republic-Transaktionsexport und pytr-CSV. Alles wird lokal auf dem Gerät verarbeitet.", color = Muted, fontSize = 11.sp)
-                        OutlinedButton(onClick = onOpenComdirectApi, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                            Text("comdirect-API für eigenes Konto einrichten")
-                        }
                         OutlinedButton(onClick = { communityGuideOpen = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                             Text("Kostenlose Import-Anleitung anzeigen")
                         }
-                        Text("Die offizielle Registrierung öffnet sich im Browser. Client-Secret, PIN und TAN bleiben bei dir und werden nicht in KontoKlar eingegeben.", color = Muted, fontSize = 10.sp)
                     } else {
                         Text("Freigabe und Datenabruf laufen über finAPI. PIN und TAN gibst du ausschließlich im Bank-/finAPI-Dialog ein. Umsätze werden vom Anbieter abgerufen und danach in KontoKlar lokal gespeichert.", color = Muted, fontSize = 11.sp)
                         Text("Schnell verbinden", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

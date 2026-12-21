@@ -98,7 +98,7 @@ private fun comdirectTransaction(row: ComdirectRow, iban: String, amount: Long, 
     }
     val description = (listOf(type) + details).filter(String::isNotBlank).distinct().joinToString(" · ").take(800)
     return BankTransaction(
-        id = ids.comdirect(iban, row.date, amount, reference, description),
+        id = ids.comdirect(iban, row.date, amount, reference),
         accountIban = iban,
         date = row.date,
         counterparty = details.firstOrNull().orEmpty().removeSuffix("End-to-End-Ref.:").trim()

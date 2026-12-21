@@ -60,9 +60,8 @@ internal class StatementIds {
     }
 
     /** The bank's own reference is the same on the Finanzreport and in the comdirect API, so both name one booking. */
-    fun comdirect(iban: String, date: String, amount: Long, reference: String, description: String): String =
-        if (reference.isNotBlank()) next("comdirect", iban, amount.toString(), reference)
-        else next(iban, date, amount.toString(), description)
+    fun comdirect(iban: String, date: String, amount: Long, reference: String): String =
+        next("comdirect", iban, amount.toString(), reference.ifBlank { date })
 
     /** For formats whose ids had no ordinal at first: the first of several equal bookings keeps its old id. */
     fun nextKeepingFirst(key: String): String {

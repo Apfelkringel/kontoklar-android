@@ -10,6 +10,7 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 - MT940 und CAMT.053: Gleiche Buchungen am selben Tag gehen nicht mehr verloren. Vorgemerkte CAMT-Umsätze werden übersprungen.
 - CSV: „1,230.00“ und „1.200“ werden nicht mehr falsch gelesen, der Saldo gilt nie als Betrag, und die Exporte von ING, DKB und N26 werden erkannt.
 - Rechnungen werden nur noch bei passender Nummer, passendem Kunden oder genau passendem Betrag vorgeschlagen.
+- comdirect-Konten und -Depots lassen sich direkt in der App abrufen, mit eigenen API-Zugangsdaten und TAN-Freigabe. PIN und TAN werden nicht gespeichert.
 - Beim Löschen des Anbieterprofils bleibt das lokal importierte Trade-Republic-Depot erhalten.
 
 ## v0.84.0 – 22.09.2026

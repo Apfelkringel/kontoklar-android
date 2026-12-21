@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
@@ -52,6 +53,7 @@ internal val Canvas = Color(0xFFF7F8F5)
 internal val Muted = Color(0xFF78827D)
 
 class MainActivity : ComponentActivity() {
+    private val comdirect by viewModels<ComdirectSession>()
     var resumeVersion by mutableIntStateOf(0)
         private set
     var sharedBankStatementUri by mutableStateOf<Uri?>(null)
@@ -60,7 +62,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sharedBankStatementUri = intent.bankStatementUri()
-        setContent { KontoKlarApp() }
+        setContent { KontoKlarApp(comdirect) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -105,7 +107,7 @@ private fun <T : android.os.Parcelable> Intent.getParcelableExtraCompat(key: Str
     if (Build.VERSION.SDK_INT >= 33) getParcelableExtra(key, android.os.Parcelable::class.java) as? T else getParcelableExtra(key)
 
 @Composable
-private fun KontoKlarApp() {
+private fun KontoKlarApp(comdirect: ComdirectSession) {
     val context = LocalContext.current
     val resumeVersion = (context as? MainActivity)?.resumeVersion ?: 0
     val store = remember { LocalData(context) }
@@ -233,6 +235,12 @@ private fun KontoKlarApp() {
                 .also { password.fill('\u0000') }
         } else backupPassword = ""
     }
+    val comdirectCredentials = remember { ComdirectCredentialStore(context) }
+    fun openComdirectApiPage() {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.comdirect.de/cms/kontakt-zugaenge-api.html")))
+        }.onFailure { toast = "Die comdirect-API-Seite konnte nicht geöffnet werden." }
+    }
     fun importBankStatement(source: Uri) {
         scope.launch {
             runCatching {
@@ -316,8 +324,10 @@ private fun KontoKlarApp() {
     fun persistBankSnapshot(snapshot: LiveBankSnapshot): Int {
         val known = bankTransactions.mapTo(hashSetOf(), BankTransaction::id)
         val fresh = snapshot.transactions.filterNot { it.id in known }
-        bankTransactions = fresh + bankTransactions
-        if (fresh.isNotEmpty()) store.saveBankTransactions(bankTransactions)
+        val merged = fresh + bankTransactions
+        // Saved before shown, so a failed save can be repeated without losing the new bookings.
+        if (fresh.isNotEmpty()) store.saveBankTransactions(merged)
+        bankTransactions = merged
         bankAccounts = bankAccounts.filterNot { it.connectionId == snapshot.connection.id } + snapshot.accounts
         bankSecurities = bankSecurities.filterNot { it.connectionId == snapshot.connection.id } + snapshot.securities
         store.saveBankAccounts(bankAccounts)
@@ -388,6 +398,24 @@ private fun KontoKlarApp() {
             }
         }
     }
+    if (comdirect.open) ComdirectDialog(
+        session = comdirect,
+        credentialStore = comdirectCredentials,
+        onSnapshot = { snapshot ->
+            toast = "${persistBankSnapshot(snapshot)} neue Umsätze von comdirect geladen"
+        },
+        onOpenApiPage = ::openComdirectApiPage,
+        onForget = {
+            runCatching { comdirectCredentials.delete() }.onSuccess {
+                comdirect.close()
+                bankAccounts = bankAccounts.filterNot { it.connectionId == COMDIRECT_CONNECTION_ID }
+                bankSecurities = bankSecurities.filterNot { it.connectionId == COMDIRECT_CONNECTION_ID }
+                store.saveBankAccounts(bankAccounts)
+                store.saveBankSecurities(bankSecurities)
+                toast = "comdirect entfernt. Geladene Umsätze bleiben erhalten."
+            }.onFailure { toast = it.message }
+        }
+    )
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(toast) { toast?.let { snackbar.showSnackbar(it); toast = null } }
 
@@ -562,8 +590,8 @@ private fun KontoKlarApp() {
                                 withContext(Dispatchers.IO) { liveBanking.deleteProviderProfile() }
                             }.onSuccess {
                                 liveBankConnections = emptyList()
-                                bankAccounts = bankAccounts.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
-                                bankSecurities = bankSecurities.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
+                                bankAccounts = bankAccounts.filter { it.connectionId in setOf(LOCAL_TRADE_REPUBLIC_CONNECTION_ID, COMDIRECT_CONNECTION_ID) }
+                                bankSecurities = bankSecurities.filter { it.connectionId in setOf(LOCAL_TRADE_REPUBLIC_CONNECTION_ID, COMDIRECT_CONNECTION_ID) }
                                 store.saveBankAccounts(bankAccounts)
                                 store.saveBankSecurities(bankSecurities)
                                 bankingMessage = "Anbieterprofil und Bankfreigaben gelöscht. Lokal importierte Umsätze bleiben erhalten."
@@ -576,11 +604,7 @@ private fun KontoKlarApp() {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             .onFailure { toast = "Die Anleitung konnte nicht geöffnet werden." }
                     },
-                    onOpenComdirectApi = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.comdirect.de/cms/kontakt-zugaenge-api.html")))
-                        }.onFailure { toast = "Die comdirect-API-Seite konnte nicht geöffnet werden." }
-                    },
+                    onConnectComdirect = { comdirect.open = true },
                     onMatchInvoice = { transaction, invoice ->
                         if (transaction.amountCents > 0 && transaction.amountCents <= invoiceOutstandingCents(invoice) && invoice.status != "Entwurf") {
                             runCatching { store.recordInvoicePayment(invoice.id, transaction.amountCents, LocalDate.parse(transaction.date), "Kontoauszug", transaction.id) }

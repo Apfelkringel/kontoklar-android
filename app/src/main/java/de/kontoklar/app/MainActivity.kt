@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -74,13 +75,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Page {
-    Home,
-    Invoices,
-    Expenses,
-    Taxes,
-    More,
-    Banking
+/** The first five are always in the navigation. Taxes open from the menu. */
+private enum class Page(val title: Int, val icon: ImageVector) {
+    Home(R.string.nav_overview, Icons.Default.Home),
+    Invoices(R.string.nav_invoices, Icons.Default.ReceiptLong),
+    Expenses(R.string.nav_expenses, Icons.Default.Payments),
+    Banking(R.string.nav_banking, Icons.Default.AccountBalance),
+    More(R.string.nav_more, Icons.Default.Menu),
+    Taxes(R.string.nav_taxes, Icons.Default.Description);
+
+    companion object { val navigation = entries - Taxes }
 }
 
 private data class InvoiceLineInput(val description: String, val amount: String)
@@ -131,15 +135,7 @@ private fun KontoKlarApp() {
     var expenseToEdit by remember { mutableStateOf<Expense?>(null) }
     var expenseToDelete by remember { mutableStateOf<Expense?>(null) }
     var page by rememberSaveable { mutableStateOf(Page.Home) }
-    BackHandler(enabled = page != Page.Home) { page = if (page == Page.Banking) Page.More else Page.Home }
-    val navOverview = stringResource(R.string.nav_overview)
-    val navInvoices = stringResource(R.string.nav_invoices)
-    val navExpenses = stringResource(R.string.nav_expenses)
-    val navTaxes = stringResource(R.string.nav_taxes)
-    val navMore = stringResource(R.string.nav_more)
-    val navBanking = stringResource(R.string.nav_banking)
-    val navTitles = mapOf(Page.Home to navOverview, Page.Invoices to navInvoices, Page.Expenses to navExpenses, Page.Taxes to navTaxes, Page.More to navMore, Page.Banking to navBanking)
-    val navIcons = mapOf(Page.Home to Icons.Default.Home, Page.Invoices to Icons.Default.ReceiptLong, Page.Expenses to Icons.Default.Payments, Page.Taxes to Icons.Default.AccountBalance, Page.More to Icons.Default.Menu, Page.Banking to Icons.Default.AccountBalanceWallet)
+    BackHandler(enabled = page != Page.Home) { page = if (page == Page.Taxes) Page.More else Page.Home }
     var dialog by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
     var customersOpen by remember { mutableStateOf(false) }
@@ -392,17 +388,17 @@ private fun KontoKlarApp() {
     LaunchedEffect(toast) { toast?.let { snackbar.showSnackbar(it); toast = null } }
 
     val wide = LocalConfiguration.current.screenWidthDp >= 600
-    val isCurrent = { item: Page -> page == item || (page == Page.Banking && item == Page.More) }
+    val isCurrent = { item: Page -> page == item || (page == Page.Taxes && item == Page.More) }
     Scaffold(
         containerColor = Canvas,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (!wide) NavigationBar(containerColor = Paper, tonalElevation = 0.dp) {
-                Page.entries.filterNot { it == Page.Banking }.forEach { item ->
+                Page.navigation.forEach { item ->
                     NavigationBarItem(
                         selected = isCurrent(item), onClick = { page = item },
-                        icon = { Icon(navIcons.getValue(item), null) },
-                        label = { Text(navTitles.getValue(item), fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                        icon = { Icon(item.icon, null) },
+                        label = { Text(stringResource(item.title), fontSize = 12.sp, maxLines = 1, softWrap = false) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Forest, selectedTextColor = Forest, indicatorColor = Mint, unselectedIconColor = Muted, unselectedTextColor = Muted)
                     )
                 }
@@ -418,17 +414,17 @@ private fun KontoKlarApp() {
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding), horizontalArrangement = Arrangement.Center) {
         if (wide) NavigationRail(containerColor = Canvas) {
-            Page.entries.filterNot { it == Page.Banking }.forEach { item ->
+            Page.navigation.forEach { item ->
                 NavigationRailItem(
                     selected = isCurrent(item), onClick = { page = item },
-                    icon = { Icon(navIcons.getValue(item), null) }, label = { Text(navTitles.getValue(item), fontSize = 12.sp) },
+                    icon = { Icon(item.icon, null) }, label = { Text(stringResource(item.title), fontSize = 12.sp) },
                     colors = NavigationRailItemDefaults.colors(selectedIconColor = Forest, selectedTextColor = Forest, indicatorColor = Mint, unselectedIconColor = Muted, unselectedTextColor = Muted)
                 )
             }
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-            Header(navTitles[page] ?: "", profile, onOpenProfile = { dialog = "Unternehmensprofil" })
+            Header(stringResource(page.title), profile, onOpenProfile = { dialog = "Unternehmensprofil" })
             when (page) {
                 Page.Home -> OverviewScreen(
                     data, matches,
@@ -466,20 +462,20 @@ private fun KontoKlarApp() {
                     onOpenProfile = { dialog = "Unternehmensprofil" },
                     onShare = shareBookkeeping
                 )
-                Page.More -> MoreScreen(profile = profile, onAction = { action ->
-                    if (action == "Einstellungen" || action == "Unternehmensprofil") dialog = "Unternehmensprofil"
-                    else if (action == "Kontoauszüge & Abgleich") page = Page.Banking
-                    else if (action == "Steuerübersicht") page = Page.Taxes
-                    else if (action == "Hilfe & Support") supportOpen = true
-                    else if (action == "Kunden") customersOpen = true
-                    else if (action == "Angebote") offersOpen = true
-                    else if (action == "Produkte & Dienstleistungen") productsOpen = true
-                    else if (action == "Projekte") projectsOpen = true
-                    else if (action == "Wiederkehrende Rechnungen") recurringInvoicesOpen = true
-                    else if (action == "Wiederkehrende Ausgaben") recurringExpensesOpen = true
-                    else if (action == "Dokumente") documentsOpen = true
-                    else if (action == "Mit Buchhalter teilen") shareBookkeeping()
-                    else toast = "$action – wird eingerichtet"
+                Page.More -> MoreScreen(profile, onOpen = { target ->
+                    when (target) {
+                        MenuTarget.Taxes -> page = Page.Taxes
+                        MenuTarget.Customers -> customersOpen = true
+                        MenuTarget.Offers -> offersOpen = true
+                        MenuTarget.Products -> productsOpen = true
+                        MenuTarget.Projects -> projectsOpen = true
+                        MenuTarget.RecurringInvoices -> recurringInvoicesOpen = true
+                        MenuTarget.RecurringExpenses -> recurringExpensesOpen = true
+                        MenuTarget.Documents -> documentsOpen = true
+                        MenuTarget.Share -> shareBookkeeping()
+                        MenuTarget.Settings -> dialog = "Unternehmensprofil"
+                        MenuTarget.Help -> supportOpen = true
+                    }
                 })
                 Page.Banking -> BankingScreen(
                     transactions = bankTransactions,
@@ -1198,159 +1194,6 @@ private fun SupportDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun MoreScreen(profile: BusinessProfile, onAction: (String) -> Unit) {
-    var releaseHistoryOpen by remember { mutableStateOf(false) }
-    var licensesOpen by remember { mutableStateOf(false) }
-    val labelStatements = stringResource(R.string.action_statements)
-    val labelDocuments = stringResource(R.string.menu_documents)
-    val labelSettings = stringResource(R.string.menu_settings)
-    val labelReleaseNotes = stringResource(R.string.menu_release_notes)
-    val labelLicenses = stringResource(R.string.menu_licenses)
-    val labelHelp = stringResource(R.string.menu_help)
-    val links = listOf(
-        Triple(labelStatements, Icons.Default.AccountBalanceWallet, "Kontoauszüge & Abgleich"),
-        Triple("Kunden", Icons.Default.People, "Kunden"),
-        Triple("Angebote", Icons.Default.RequestQuote, "Angebote"),
-        Triple("Produkte & Dienstleistungen", Icons.Default.Inventory2, "Produkte & Dienstleistungen"),
-        Triple("Projekte", Icons.Default.Folder, "Projekte"),
-        Triple("Wiederkehrende Rechnungen", Icons.Default.Repeat, "Wiederkehrende Rechnungen"),
-        Triple("Wiederkehrende Ausgaben", Icons.Default.Repeat, "Wiederkehrende Ausgaben"),
-        Triple(labelDocuments, Icons.Default.Folder, "Dokumente"),
-        Triple("Steuerübersicht", Icons.Default.AutoAwesome, "Steuerübersicht"),
-        Triple("Mit Buchhalter teilen", Icons.Default.Share, "Mit Buchhalter teilen"),
-        Triple(labelSettings, Icons.Default.Settings, "Einstellungen"),
-        Triple(labelReleaseNotes, Icons.Default.History, "RELEASE_HISTORY"),
-        Triple(labelLicenses, Icons.Default.Description, "LICENSES"),
-        Triple(labelHelp, Icons.Default.HelpOutline, "Hilfe & Support")
-    )
-    if (releaseHistoryOpen || licensesOpen) {
-        val close = { releaseHistoryOpen = false; licensesOpen = false }
-        BackHandler(onBack = close)
-        if (licensesOpen) LicenseScreen(onClose = close) else ReleaseHistoryScreen(onClose = close)
-        return
-    }
-    LazyColumn(contentPadding = PaddingValues(18.dp, 14.dp, 18.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(18.dp)) { Column(Modifier.fillMaxWidth().padding(18.dp)) { Text(profile.businessName.ifBlank { profile.contactName }.ifBlank { "Unternehmensprofil" }, fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp); Text(listOf(profile.activity, profile.legalForm, profile.street, listOf(profile.postalCode, profile.city).filter(String::isNotBlank).joinToString(" ")).filter(String::isNotBlank).joinToString(" · ").ifBlank { if (profile.businessName.isBlank() && profile.contactName.isBlank()) "Noch nicht eingerichtet · Daten bleiben lokal" else "Lokale Unternehmensdaten" }, color = Muted, fontSize = 13.sp) } } }
-        item { AppUpdateCard() }
-        items(links) { (label, icon, action) -> Row(Modifier.fillMaxWidth().background(Paper, RoundedCornerShape(14.dp)).clickable { when (action) { "RELEASE_HISTORY" -> releaseHistoryOpen = true; "LICENSES" -> licensesOpen = true; else -> onAction(action) } }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = Forest); Spacer(Modifier.width(14.dp)); Text(label, color = Ink, modifier = Modifier.weight(1f)); Icon(Icons.Default.ChevronRight, null, tint = Muted) } }
-    }
-}
-
-@Composable
-private fun ReleaseHistoryScreen(onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var entries by remember { mutableStateOf<List<ReleaseHistoryEntry>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        loading = true
-        runCatching { fetchReleaseHistory(10) }
-            .onSuccess { entries = it; error = null }
-            .onFailure { error = it.message ?: "Versionshinweise konnten nicht geladen werden." }
-        loading = false
-    }
-    val ctx = LocalContext.current
-    Column(Modifier.fillMaxSize().background(Canvas).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.History, null, tint = Forest)
-            Spacer(Modifier.width(10.dp))
-            Text("Versionshinweise", color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text("Schließen", color = Forest) }
-        }
-        Text("Alle öffentlichen GitHub-Releases für KontoKlar werden hier lokal aus dem öffentlichen API geladen.", color = Muted, fontSize = 12.sp)
-        when {
-            loading -> Text("Lade Versionsverlauf …", color = Muted, fontSize = 12.sp)
-            error != null -> Text(error!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-            entries.isEmpty() -> Text("Bisher sind keine Releases verfügbar.", color = Muted, fontSize = 12.sp)
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(entries, key = { it.version + it.publishedAt }) { entry ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("v${entry.version}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                                if (entry.apkUrl.isNotBlank()) {
-                                    TextButton(onClick = {
-                                        val view = Intent(Intent.ACTION_VIEW, Uri.parse(entry.apkUrl))
-                                        if (view.resolveActivity(ctx.packageManager) != null) ctx.startActivity(view)
-                                    }) { Text("APK öffnen", color = Forest) }
-                                }
-                            }
-                            if (entry.publishedAt.isNotBlank()) Text(formatDate(entry.publishedAt.take(10)), color = Muted, fontSize = 12.sp)
-                            Text(entry.notes.ifBlank { "Keine Beschreibung vorhanden." }, color = Ink, fontSize = 13.sp)
-                        }
-                    }
-                }
-        }
-    }
-}
-}
-
-@Composable
-private fun LicenseScreen(onClose: () -> Unit) {
-    val labelTitle = stringResource(R.string.menu_licenses)
-    val actionClose = stringResource(R.string.action_close)
-    Column(Modifier.fillMaxSize().background(Canvas).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Description, null, tint = Forest)
-            Spacer(Modifier.width(10.dp))
-            Text(labelTitle, color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text(actionClose, color = Forest) }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("KontoKlar", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Apache License 2.0", color = Muted, fontSize = 12.sp)
-                        Text("Copyright 2026 KontoKlar", color = Muted, fontSize = 12.sp)
-                    }
-                }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Jetpack Compose · AndroidX · Material 3", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Apache License 2.0", color = Muted, fontSize = 12.sp)
-                    }
-                }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("PDFBox-Android (com.tom-roush)", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Apache License 2.0", color = Muted, fontSize = 12.sp)
-                    }
-                }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("ML Kit Text Recognition (Google)", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("ML Kit Terms of Service", color = Muted, fontSize = 12.sp)
-                    }
-                }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("kXML 2 (org.kxml2)", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("MIT License / Public Domain", color = Muted, fontSize = 12.sp)
-                    }
-                }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("JUnit (Tests)", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Eclipse Public License 1.0", color = Muted, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun DataManagementDialog(
     onDismiss: () -> Unit,
     onExport: () -> Unit,
@@ -1390,7 +1233,7 @@ private fun DataManagementDialog(
 }
 
 @Composable
-private fun AppUpdateCard() {
+internal fun AppUpdateCard() {
     val context = LocalContext.current
     var release by remember { mutableStateOf<AppRelease?>(null) }
     var error by remember { mutableStateOf<String?>(null) }

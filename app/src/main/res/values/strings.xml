@@ -4,7 +4,7 @@
     <string name="nav_overview">Übersicht</string>
     <string name="nav_invoices">Rechnungen</string>
     <string name="nav_expenses">Ausgaben</string>
-    <string name="nav_banking">Banking</string>
+    <string name="nav_banking">Bank</string>
     <string name="nav_taxes">Steuern</string>
     <string name="nav_more">Mehr</string>
     <string name="action_save">Speichern</string>
@@ -12,7 +12,6 @@
     <string name="action_close">Schließen</string>
     <string name="action_delete">Löschen</string>
     <string name="action_share">Teilen</string>
-    <string name="action_statements">Kontoauszüge &amp; Abgleich</string>
     <string name="backup_export">Sicherung exportieren</string>
     <string name="backup_restore">Sicherung wiederherstellen</string>
     <string name="backup_drive">In Google Drive sichern</string>

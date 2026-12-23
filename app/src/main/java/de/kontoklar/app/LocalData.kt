@@ -471,7 +471,7 @@ class LocalData(context: Context) {
     private fun invoicePaymentToJson(payment: InvoicePayment) = JSONObject()
         .put("id", payment.id).put("invoiceId", payment.invoiceId).put("amountCents", payment.amountCents)
         .put("date", payment.date).put("source", payment.source)
-        .put("bankTransactionId", payment.bankTransactionId ?: JSONObject.NULL)
+        .put("bankTransactionId", payment.bankTransactionId)
 
     private fun expensePaymentFromJson(json: JSONObject) = ExpensePayment(
         id = json.optString("id", UUID.randomUUID().toString()), expenseId = json.optString("expenseId"),
@@ -482,7 +482,7 @@ class LocalData(context: Context) {
     private fun expensePaymentToJson(payment: ExpensePayment) = JSONObject()
         .put("id", payment.id).put("expenseId", payment.expenseId).put("amountCents", payment.amountCents)
         .put("date", payment.date).put("source", payment.source)
-        .put("bankTransactionId", payment.bankTransactionId ?: JSONObject.NULL)
+        .put("bankTransactionId", payment.bankTransactionId)
 
     private fun bankTransactionToJson(transaction: BankTransaction) = JSONObject()
         .put("id", transaction.id).put("accountIban", transaction.accountIban).put("date", transaction.date)

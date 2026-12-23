@@ -92,4 +92,30 @@ class LocalDataPersistenceTest {
         assertEquals(listOf(45), store.timeEntries().map(TimeEntry::minutes))
         assertTrue(store.invoices().single().projectId == null && store.expenses().single().projectId == null)
     }
+
+    @Test fun backupsWithTimeEntriesOfDeletedProjectsRestore() {
+        store.saveTimeEntries(listOf(TimeEntry(projectId = "deleted-project", minutes = 30)))
+
+        store.restoreSnapshot(JSONObject(store.exportSnapshot().toString()))
+
+        assertEquals(emptyList<TimeEntry>(), store.timeEntries())
+    }
+
+    @Test fun reloadShowsEverythingARestoreBroughtBack() {
+        store.saveProjects(listOf(Project(id = "project-1", name = "Website")))
+        store.saveTimeEntries(listOf(TimeEntry(projectId = "project-1", minutes = 30)))
+        store.recordExpensePayment(expense.id, 1_000)
+        store.saveRecurringExpensePlans(listOf(RecurringExpensePlan(merchant = "Hoster", category = "Software", amountCents = 900, nextRunDate = "2027-01-01", anchorDay = 1, intervalMonths = 1)))
+        val backup = JSONObject(store.exportSnapshot().toString())
+        store.clearAllLocalData()
+        val state = AppState(store)
+
+        store.restoreSnapshot(backup)
+        state.reload()
+
+        assertEquals(store.projects(), state.projects)
+        assertEquals(1, state.timeEntries.size)
+        assertEquals(1, state.expensePayments.size)
+        assertEquals(1, state.recurringExpensePlans.size)
+    }
 }

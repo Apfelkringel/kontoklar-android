@@ -5,7 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -63,7 +67,7 @@ fun ProjectManagerDialog(
                                 Text("Arbeitszeit ${minutes / 60} h ${minutes % 60} min", color = Muted, fontSize = 11.sp)
                                 entries.take(3).forEach { entry ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${entry.date} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                                        Text("${formatDate(entry.date)} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                                         IconButton(onClick = { onDeleteTimeEntry(entry) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Default.DeleteOutline, "Arbeitszeit löschen", tint = Muted, modifier = Modifier.size(16.dp)) }
                                     }
                                 }
@@ -98,7 +102,7 @@ private fun ProjectEditorDialog(project: Project, customers: List<Customer>, onD
         onDismissRequest = onDismiss,
         title = { Text(if (project.name.isBlank()) "Projekt anlegen" else "Projekt bearbeiten") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it; error = null }, label = { Text("Projektname") }, singleLine = true)
                 OutlinedTextField(description, { description = it }, label = { Text("Beschreibung (optional)") }, minLines = 2)
                 if (customers.isNotEmpty()) {
@@ -134,10 +138,10 @@ private fun TimeEntryEditorDialog(project: Project, onDismiss: () -> Unit, onSav
     var rate by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Arbeitszeit · ${project.name}") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(date, { date = it }, label = { Text("Datum (JJJJ-MM-TT)") }, singleLine = true)
-            OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit) }, label = { Text("Minuten") }, singleLine = true)
-            OutlinedTextField(rate, { rate = it }, label = { Text("Stundensatz (€), optional") }, singleLine = true)
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DateField(date, { date = it }, "Datum", Modifier.fillMaxWidth())
+            OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit) }, label = { Text("Minuten") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(rate, { rate = it }, label = { Text("Stundensatz (€), optional") }, singleLine = true, keyboardOptions = MoneyKeyboard)
             OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") }, singleLine = true)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }

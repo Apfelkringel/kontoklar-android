@@ -2,6 +2,15 @@
 
 Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgestellt; die App lädt Updates direkt aus dem öffentlichen GitHub-Release und verifiziert SHA-256, Paket-ID, Versionscode und Signaturzertifikat, bevor sie Android den Paketinstaller anzeigt.
 
+## Unveröffentlicht
+
+- Erfasste Zahlungen bleiben erhalten. Bisher ging der Zahlungsverlauf bei jeder neuen Zahlung verloren. Zahlungen aus Kontoauszügen stellt die App beim Start wieder her. Von Hand erfasste Ausgabenzahlungen und die Daten von Hand erfasster Rechnungszahlungen fehlen weiterhin.
+- Sicherungen mit Zahlungen oder gelöschten Projekten lassen sich wiederherstellen.
+- Neues Aussehen mit eigenem App-Symbol und einheitlichen Farben.
+- Datumsangaben erscheinen als TT.MM.JJJJ und werden im Kalender gewählt.
+- Die Zurück-Taste führt zur Übersicht, statt die App zu schließen.
+- Lizenzen und Versionshinweise öffnen als eigene Seite. Lange Dialoge lassen sich scrollen.
+
 ## v0.85.0 – 22.12.2026
 
 - PDF-Kontoauszüge von C24, comdirect und Trade Republic werden im tatsächlichen Layout der Banken gelesen. Der Import prüft, ob die Buchungen vom Anfangs- zum Endsaldo passen, und bricht sonst ab.

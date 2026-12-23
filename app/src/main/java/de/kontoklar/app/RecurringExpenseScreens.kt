@@ -51,7 +51,7 @@ fun RecurringExpenseManagerDialog(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(plan.merchant, color = RecExpenseInk, fontWeight = FontWeight.Bold)
-                                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${date ?: "ungültig"}", color = RecExpenseMuted, fontSize = 11.sp)
+                                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = RecExpenseMuted, fontSize = 11.sp)
                                     }
                                     Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) RecExpenseGreen else RecExpenseMuted, fontSize = 11.sp)
                                 }
@@ -101,8 +101,8 @@ private fun RecurringExpenseEditorDialog(onDismiss: () -> Unit, onSave: (Recurri
             Column(Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedTextField(merchant, { merchant = it; error = null }, label = { Text("Händler / Empfänger") }, singleLine = true)
                 OutlinedTextField(category, { category = it }, label = { Text("Kategorie") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it; error = null }, label = { Text("Bruttobetrag (€)") }, singleLine = true)
-                OutlinedTextField(inputVat, { inputVat = it; error = null }, label = { Text("Beleg-USt. (€), optional") }, singleLine = true)
+                OutlinedTextField(amount, { amount = it; error = null }, label = { Text("Bruttobetrag (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard)
+                OutlinedTextField(inputVat, { inputVat = it; error = null }, label = { Text("Beleg-USt. (€), optional") }, singleLine = true, keyboardOptions = MoneyKeyboard)
                 OutlinedTextField(note, { note = it }, label = { Text("Notiz, optional") }, minLines = 2)
                 Box {
                     OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) { Text("Intervall: ${when (interval) { 1 -> "monatlich"; 3 -> "vierteljährlich"; else -> "jährlich" }}") }
@@ -112,7 +112,7 @@ private fun RecurringExpenseEditorDialog(onDismiss: () -> Unit, onSave: (Recurri
                         }
                     }
                 }
-                OutlinedTextField(nextDate, { nextDate = it; error = null }, label = { Text("Nächster Termin (JJJJ-MM-TT)") }, singleLine = true)
+                DateField(nextDate, { nextDate = it; error = null }, "Nächster Termin", Modifier.fillMaxWidth())
                 Text("Der USt.-Betrag wird nur als manuell eingetragener Belegwert übernommen und ist keine steuerliche Beurteilung.", color = RecExpenseMuted, fontSize = 11.sp)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
@@ -124,7 +124,7 @@ private fun RecurringExpenseEditorDialog(onDismiss: () -> Unit, onSave: (Recurri
                 val vat = if (inputVat.isBlank()) null else parseEuroCents(inputVat)
                 if (merchant.isBlank()) error = "Bitte gib einen Händler oder Empfänger ein."
                 else if (category.isBlank()) error = "Bitte gib eine Kategorie ein."
-                else if (date == null) error = "Bitte prüfe das Datum im Format JJJJ-MM-TT."
+                else if (date == null) error = "Bitte prüfe das Datum."
                 else if (cents == null) error = "Bitte gib einen gültigen Bruttobetrag ein."
                 else if (inputVat.isNotBlank() && vat == null) error = "Bitte gib einen gültigen USt.-Betrag ein."
                 else if (vat != null && vat > cents!!) error = "Die erfasste USt. kann den Bruttobetrag nicht überschreiten."

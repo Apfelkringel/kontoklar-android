@@ -160,7 +160,7 @@ class TaxDeadlineReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, TAX_REMINDER_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Eigener Steuertermin heute")
             .setContentText("Prüfe den von dir eingetragenen Termin in KontoKlar.")
             .setContentIntent(openApp)

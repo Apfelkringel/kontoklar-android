@@ -84,7 +84,7 @@ fun ProductEditorDialog(product: Product, onDismiss: () -> Unit, onSave: (Produc
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(description, { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Rechnungsbeschreibung (optional)") })
-                OutlinedTextField(price, { price = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Preis inkl. USt. (€)") }, singleLine = true)
+                OutlinedTextField(price, { price = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Preis inkl. USt. (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard)
                 Text("Beim Einfügen in eine Rechnung werden Beschreibung und Bruttopreis übernommen. Umsatzsteuer wird im aktuellen Rechnungsentwurf nicht separat berechnet.", color = ProductMuted, fontSize = 11.sp)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }

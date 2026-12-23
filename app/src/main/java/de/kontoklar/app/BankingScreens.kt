@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CloudOff
@@ -116,7 +118,7 @@ fun BankingScreen(
             onDismissRequest = { communityGuideOpen = false },
             title = { Text("Kostenlose Bankimporte") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Die Dateien werden nur auf deinem Gerät verarbeitet. KontoKlar fragt keine Bank-PIN ab.", color = Muted, fontSize = 12.sp)
                     Text("C24", color = Ink, fontWeight = FontWeight.Bold)
                     Text("Im C24-Webbanking CSV, Excel oder Kontoauszug-PDF exportieren und anschließend hier importieren.", color = Muted, fontSize = 11.sp)
@@ -152,7 +154,7 @@ fun BankingScreen(
                             securities.filter { it.accountId == account.id }.forEach { position ->
                                 Text("${position.name}${position.isin.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()}", color = Ink, fontSize = 13.sp)
                                 Text("Bestand: ${position.quantityNominal?.toString() ?: "–"} ${position.quantityType} · Wert: ${position.marketValueMinor?.let { formatBankMoney(it, position.marketValueCurrency) } ?: "–"}", color = Muted, fontSize = 11.sp)
-                                if (position.quoteDate.isNotBlank()) Text("Kursdatum: ${position.quoteDate}", color = Muted, fontSize = 10.sp)
+                                if (position.quoteDate.isNotBlank()) Text("Kursdatum: ${formatDate(position.quoteDate)}", color = Muted, fontSize = 10.sp)
                             }
                         }
                         Text("Bestände und Werte laut letztem Anbieterabruf; keine Steuer- oder Renditeberechnung.", color = Muted, fontSize = 10.sp)
@@ -309,7 +311,7 @@ fun BankingScreen(
         }
         item {
             Button(onClick = onImportStatement, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Forest)) {
-                Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(8.dp)); Text("Kontoauszug importieren · CAMT / MT940 / CSV / XLSX / C24-/TR-PDF / TR-CSV / pytr")
+                Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(8.dp)); Text("Kontoauszug importieren")
             }
         }
         item {
@@ -415,7 +417,7 @@ private fun BankTransactionCard(
         AlertDialog(
             onDismissRequest = { confirmExpenseMatch = false },
             title = { Text("Ausgabe zuordnen?") },
-            text = { Text("Die Abbuchung von ${transaction.counterparty} über ${formatEuro(-transaction.amountCents)} passt zum erfassten Beleg „${expenseSuggestion.merchant}“ vom ${expenseSuggestion.date}. Die Zuordnung ändert keine Beträge oder Steuerangaben.") },
+            text = { Text("Die Abbuchung von ${transaction.counterparty} über ${formatEuro(-transaction.amountCents)} passt zum erfassten Beleg „${expenseSuggestion.merchant}“ vom ${formatDate(expenseSuggestion.date)}. Die Zuordnung ändert keine Beträge oder Steuerangaben.") },
             confirmButton = {
                 TextButton(onClick = { confirmExpenseMatch = false; onMatchExpense(transaction, expenseSuggestion) }) { Text("Ausgabe zuordnen") }
             },
@@ -427,7 +429,7 @@ private fun BankTransactionCard(
             onDismissRequest = { classificationDialog = false },
             title = { Text("Bankumsatz kennzeichnen") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Eigene Sortierhilfe. Diese Kennzeichnung ist keine steuerliche Zuordnung und ändert keine Einnahmen, Ausgaben oder Steuerwerte.", color = Muted, fontSize = 12.sp)
                     if (transaction.userClassification.isNotBlank()) {
                         TextButton(onClick = { classificationDialog = false; onClassifyTransaction(transaction, "") }) { Text("Kennzeichnung entfernen") }
@@ -455,7 +457,7 @@ private fun BankTransactionCard(
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(transaction.counterparty, color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text(transaction.date, color = Muted, fontSize = 11.sp)
+                    Text(formatDate(transaction.date), color = Muted, fontSize = 11.sp)
                 }
                 Text(
                     (if (transaction.amountCents > 0) "+" else "−") + formatEuro(kotlin.math.abs(transaction.amountCents)),

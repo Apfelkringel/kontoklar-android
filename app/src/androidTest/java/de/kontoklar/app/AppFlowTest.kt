@@ -81,6 +81,22 @@ class AppFlowTest {
         app.onNodeWithText("Dein Überblick").assertIsDisplayed()
     }
 
+    @Test fun paymentDateComesFromACalendar() {
+        openTab(R.string.nav_expenses)
+        app.onNodeWithText("Papierladen").performClick()
+        app.onNodeWithText("Zahlungsdatum").performScrollTo().performClick()
+        screenshot("8-kalender")
+        app.onNodeWithText("Übernehmen").performClick()
+        app.onNodeWithText(formatDate(today.toString())).assertIsDisplayed()
+    }
+
+    @Test fun recentInvoiceOpensFromTheOverview() {
+        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Letzte Aktivitäten"))
+        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Muster GmbH"))
+        app.onNodeWithText("Muster GmbH").performClick()
+        app.onNodeWithText("Als versendet markieren").performScrollTo().assertIsDisplayed()
+    }
+
     private fun openTab(label: Int) = app.onNode(hasText(app.activity.getString(label)) and hasClickAction()).performClick()
 
     private fun screenshot(name: String) {

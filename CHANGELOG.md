@@ -15,7 +15,7 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 - Die App ist durchgehend deutsch. Die unvollständige englische Übersetzung entfällt.
 - Lizenzen und Versionshinweise öffnen als eigene Seite. Lange Dialoge lassen sich scrollen.
 
-- Die App startet schneller und der Download ist deutlich kleiner.
+- Der Download ist 25 statt 64 MB groß. Die App startet etwas schneller und braucht weniger Speicher.
 - Beträge zwischen −0,01 € und −0,99 € zeigen ihr Minuszeichen.
 - Für Ausgaben, deren Zahlung schon erfasst ist, schlägt die Bankseite keine Buchung mehr vor.
 

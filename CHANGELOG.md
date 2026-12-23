@@ -15,6 +15,10 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 - Die App ist durchgehend deutsch. Die unvollständige englische Übersetzung entfällt.
 - Lizenzen und Versionshinweise öffnen als eigene Seite. Lange Dialoge lassen sich scrollen.
 
+- Die App startet schneller und der Download ist deutlich kleiner.
+- Beträge zwischen −0,01 € und −0,99 € zeigen ihr Minuszeichen.
+- Für Ausgaben, deren Zahlung schon erfasst ist, schlägt die Bankseite keine Buchung mehr vor.
+
 ## v0.85.0 – 22.12.2026
 
 - PDF-Kontoauszüge von C24, comdirect und Trade Republic werden im tatsächlichen Layout der Banken gelesen. Der Import prüft, ob die Buchungen vom Anfangs- zum Endsaldo passen, und bricht sonst ab.

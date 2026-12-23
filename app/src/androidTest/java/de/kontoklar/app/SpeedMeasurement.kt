@@ -28,12 +28,7 @@ class SpeedMeasurement {
 
         report("load everything") { AppState(LocalData(context)) }
         report("label one booking") { store.updateBankTransactionClassification(years.transactions[7].id, "Privat") }
-        report("suggestions for all bookings") {
-            years.transactions.filter { it.userClassification.isBlank() }.forEach {
-                suggestInvoiceMatch(it, years.invoices)
-                suggestExpenseMatch(it, years.expenses, years.transactions)
-            }
-        }
+        report("suggestions for all bookings") { BankMatches.find(years.transactions, years.invoices, years.expenses, emptyList()) }
         report("check all reminders") { InvoiceReminderScheduler.reconcile(context, years.invoices) }
     }
 

@@ -9,6 +9,11 @@ class EuroAmountTest {
         assertEquals(123456L, parseEuroCents("1.234,56 €"))
     }
 
+    @Test fun formatsAmountsWithSignAndThousands() {
+        val expected = mapOf(0L to "0,00 €", 5L to "0,05 €", -50L to "-0,50 €", -1L to "-0,01 €", 99_999L to "999,99 €", 100_000L to "1.000,00 €", -123_456_789L to "-1.234.567,89 €")
+        assertEquals(expected, expected.mapValues { formatEuro(it.key) })
+    }
+
     @Test fun parsesDotDecimalInput() {
         assertEquals(123456L, parseEuroCents("1234.56"))
     }

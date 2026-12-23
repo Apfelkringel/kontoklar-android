@@ -50,12 +50,13 @@ import java.util.Locale
 import java.time.YearMonth
 
 @Composable
-fun BankingScreen(
+internal fun BankingScreen(
     transactions: List<BankTransaction>,
     accounts: List<BankAccountSummary>,
     securities: List<BankSecurityPosition>,
     invoices: List<Invoice>,
     expenses: List<Expense>,
+    matches: BankMatches,
     bankingConfigured: Boolean,
     institutions: List<BankingInstitution>,
     connections: List<LiveBankConnection>,
@@ -364,7 +365,7 @@ fun BankingScreen(
             }
         }
         items(visibleTransactions, key = BankTransaction::id) { transaction ->
-            BankTransactionCard(transaction, invoices, expenses, transactions, onMatchInvoice, onMatchExpense, onClassifyTransaction, onDeleteTransaction)
+            BankTransactionCard(transaction, invoices, expenses, matches, onMatchInvoice, onMatchExpense, onClassifyTransaction, onDeleteTransaction)
         }
     }
 }
@@ -387,7 +388,7 @@ private fun BankTransactionCard(
     transaction: BankTransaction,
     invoices: List<Invoice>,
     expenses: List<Expense>,
-    transactions: List<BankTransaction>,
+    matches: BankMatches,
     onMatchInvoice: (BankTransaction, Invoice) -> Unit,
     onMatchExpense: (BankTransaction, Expense) -> Unit,
     onClassifyTransaction: (BankTransaction, String) -> Unit,
@@ -395,9 +396,9 @@ private fun BankTransactionCard(
 ) {
     val amountColor = if (transaction.amountCents >= 0) Forest else Ink
     val linkedInvoice = invoices.firstOrNull { it.id == transaction.matchedInvoiceId }
-    val suggestion = suggestInvoiceMatch(transaction, invoices).takeIf { transaction.userClassification.isBlank() }
+    val suggestion = matches.invoiceFor(transaction)
     val linkedExpense = expenses.firstOrNull { it.id == transaction.matchedExpenseId }
-    val expenseSuggestion = suggestExpenseMatch(transaction, expenses, transactions).takeIf { transaction.userClassification.isBlank() }
+    val expenseSuggestion = matches.expenseFor(transaction)
     var confirmMatch by remember(transaction.id) { mutableStateOf(false) }
     var confirmExpenseMatch by remember(transaction.id) { mutableStateOf(false) }
     var classificationDialog by remember(transaction.id) { mutableStateOf(false) }

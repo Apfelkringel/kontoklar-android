@@ -808,9 +808,9 @@ private fun parseEuroCentsAllowZero(raw: String): Long? {
 }
 
 fun formatEuro(cents: Long): String {
-    val euros = cents / 100
-    val remainder = kotlin.math.abs(cents % 100)
-    return "${String.format(java.util.Locale.GERMANY, "%,d", euros)},${String.format(java.util.Locale.GERMANY, "%02d", remainder)} €"
+    val digits = cents.toString().removePrefix("-").padStart(3, '0')
+    val euros = digits.dropLast(2).reversed().chunked(3).joinToString(".").reversed()
+    return "${if (cents < 0) "-" else ""}$euros,${digits.takeLast(2)} €"
 }
 
 data class ReceiptScan(

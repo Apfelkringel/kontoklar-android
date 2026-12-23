@@ -28,7 +28,7 @@ fun taxDeadlineReminderAtMillis(dueDate: String, zone: ZoneId, now: Instant = In
 object TaxDeadlineReminderScheduler {
     private fun preferences(context: Context) = context.getSharedPreferences("tax_deadline_reminders_v1", Context.MODE_PRIVATE)
 
-    fun schedule(context: Context, deadline: TaxDeadline) {
+    @Synchronized fun schedule(context: Context, deadline: TaxDeadline) {
         if (deadline.completed) {
             cancel(context, deadline.id)
             return
@@ -63,14 +63,14 @@ object TaxDeadlineReminderScheduler {
         updateScheduledIds(context, deadline.id, include = true)
     }
 
-    fun cancel(context: Context, deadlineId: String) {
+    @Synchronized fun cancel(context: Context, deadlineId: String) {
         cancelAlarm(context, deadlineId)
         NotificationManagerCompat.from(context).cancel(notificationId(deadlineId))
         preferences(context).edit().remove("notified_$deadlineId").remove("scheduled_$deadlineId").apply()
         updateScheduledIds(context, deadlineId, include = false)
     }
 
-    fun reconcile(context: Context, deadlines: List<TaxDeadline>, forceSchedule: Boolean = false) {
+    @Synchronized fun reconcile(context: Context, deadlines: List<TaxDeadline>, forceSchedule: Boolean = false) {
         val activeIds = deadlines.filterNot(TaxDeadline::completed).mapTo(mutableSetOf(), TaxDeadline::id)
         val scheduledIds = preferences(context).getStringSet("scheduled_deadline_ids", emptySet()).orEmpty().toSet()
         (scheduledIds - activeIds).forEach { cancel(context, it) }

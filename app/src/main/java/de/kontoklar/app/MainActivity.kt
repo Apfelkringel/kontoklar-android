@@ -412,230 +412,228 @@ private fun KontoKlarApp() {
             }
         }
     ) { padding ->
-        Row(Modifier.fillMaxSize().padding(padding), horizontalArrangement = Arrangement.Center) {
-        if (wide) NavigationRail(containerColor = Canvas) {
-            Page.navigation.forEach { item ->
-                NavigationRailItem(
-                    selected = isCurrent(item), onClick = { page = item },
-                    icon = { Icon(item.icon, null) }, label = { Text(stringResource(item.title), fontSize = 12.sp) },
-                    colors = NavigationRailItemDefaults.colors(selectedIconColor = Forest, selectedTextColor = Forest, indicatorColor = Mint, unselectedIconColor = Muted, unselectedTextColor = Muted)
-                )
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            if (wide) NavigationRail(containerColor = Canvas) {
+                Page.navigation.forEach { item ->
+                    NavigationRailItem(
+                        selected = isCurrent(item), onClick = { page = item },
+                        icon = { Icon(item.icon, null) }, label = { Text(stringResource(item.title), fontSize = 12.sp) },
+                        colors = NavigationRailItemDefaults.colors(selectedIconColor = Forest, selectedTextColor = Forest, indicatorColor = Mint, unselectedIconColor = Muted, unselectedTextColor = Muted)
+                    )
+                }
             }
-        }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-            Header(stringResource(page.title), profile, onOpenProfile = { dialog = "Unternehmensprofil" })
-            when (page) {
-                Page.Home -> OverviewScreen(
-                    data, matches,
-                    onWriteInvoice = { dialog = "Neue Rechnung" },
-                    onOpen = { target ->
+            Column(Modifier.weight(1f).wrapContentWidth().widthIn(max = 640.dp).fillMaxSize()) {
+                Header(stringResource(page.title), profile, onOpenProfile = { dialog = "Unternehmensprofil" })
+                when (page) {
+                    Page.Home -> OverviewScreen(
+                        data, matches,
+                        onWriteInvoice = { dialog = "Neue Rechnung" },
+                        onOpen = { target ->
+                            when (target) {
+                                TodoTarget.Banking -> page = Page.Banking
+                                TodoTarget.Invoices -> page = Page.Invoices
+                                TodoTarget.Expenses -> page = Page.Expenses
+                                TodoTarget.Taxes -> page = Page.Taxes
+                                TodoTarget.RecurringInvoices -> recurringInvoicesOpen = true
+                                TodoTarget.RecurringExpenses -> recurringExpensesOpen = true
+                            }
+                        },
+                        onSelectInvoice = { selectedInvoice = it },
+                        onSelectExpense = { selectedExpense = it }
+                    )
+                    Page.Invoices -> InvoicesScreen(invoices, onSelect = { selectedInvoice = it })
+                    Page.Expenses -> ExpensesScreen(
+                        expenses,
+                        onScan = { dialog = "Beleg scannen" },
+                        onImportInvoice = { incomingInvoiceLauncher.launch(arrayOf("*/*")) },
+                        onSelect = { selectedExpense = it }
+                    )
+                    Page.Taxes -> TaxScreen(
+                        data,
+                        onSaveDeadlines = { updated ->
+                            taxDeadlines = updated
+                            store.saveTaxDeadlines(updated)
+                            if (updated.any { !it.completed } && Build.VERSION.SDK_INT >= 33 &&
+                                androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            toast = "Fristenliste aktualisiert"
+                        },
+                        onOpenProfile = { dialog = "Unternehmensprofil" },
+                        onShare = shareBookkeeping
+                    )
+                    Page.More -> MoreScreen(profile, onOpen = { target ->
                         when (target) {
-                            TodoTarget.Banking -> page = Page.Banking
-                            TodoTarget.Invoices -> page = Page.Invoices
-                            TodoTarget.Expenses -> page = Page.Expenses
-                            TodoTarget.Taxes -> page = Page.Taxes
-                            TodoTarget.RecurringInvoices -> recurringInvoicesOpen = true
-                            TodoTarget.RecurringExpenses -> recurringExpensesOpen = true
+                            MenuTarget.Taxes -> page = Page.Taxes
+                            MenuTarget.Customers -> customersOpen = true
+                            MenuTarget.Offers -> offersOpen = true
+                            MenuTarget.Products -> productsOpen = true
+                            MenuTarget.Projects -> projectsOpen = true
+                            MenuTarget.RecurringInvoices -> recurringInvoicesOpen = true
+                            MenuTarget.RecurringExpenses -> recurringExpensesOpen = true
+                            MenuTarget.Documents -> documentsOpen = true
+                            MenuTarget.Share -> shareBookkeeping()
+                            MenuTarget.Settings -> dialog = "Unternehmensprofil"
+                            MenuTarget.Help -> supportOpen = true
                         }
-                    },
-                    onSelectInvoice = { selectedInvoice = it },
-                    onSelectExpense = { selectedExpense = it }
-                )
-                Page.Invoices -> InvoicesScreen(invoices, onSelect = { selectedInvoice = it })
-                Page.Expenses -> ExpensesScreen(
-                    expenses,
-                    onScan = { dialog = "Beleg scannen" },
-                    onImportInvoice = { incomingInvoiceLauncher.launch(arrayOf("*/*")) },
-                    onSelect = { selectedExpense = it }
-                )
-                Page.Taxes -> TaxScreen(
-                    data,
-                    onSaveDeadlines = { updated ->
-                        taxDeadlines = updated
-                        store.saveTaxDeadlines(updated)
-                        if (updated.any { !it.completed } && Build.VERSION.SDK_INT >= 33 &&
-                            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        toast = "Fristenliste aktualisiert"
-                    },
-                    onOpenProfile = { dialog = "Unternehmensprofil" },
-                    onShare = shareBookkeeping
-                )
-                Page.More -> MoreScreen(profile, onOpen = { target ->
-                    when (target) {
-                        MenuTarget.Taxes -> page = Page.Taxes
-                        MenuTarget.Customers -> customersOpen = true
-                        MenuTarget.Offers -> offersOpen = true
-                        MenuTarget.Products -> productsOpen = true
-                        MenuTarget.Projects -> projectsOpen = true
-                        MenuTarget.RecurringInvoices -> recurringInvoicesOpen = true
-                        MenuTarget.RecurringExpenses -> recurringExpensesOpen = true
-                        MenuTarget.Documents -> documentsOpen = true
-                        MenuTarget.Share -> shareBookkeeping()
-                        MenuTarget.Settings -> dialog = "Unternehmensprofil"
-                        MenuTarget.Help -> supportOpen = true
-                    }
-                })
-                Page.Banking -> BankingScreen(
-                    transactions = bankTransactions,
-                    accounts = bankAccounts,
-                    securities = bankSecurities,
-                    invoices = invoices,
-                    expenses = expenses,
-                    matches = matches,
-                    live = if (!liveBanking.isConfigured) null else LiveBankingUi(
-                        institutions = bankInstitutions,
-                        connections = liveBankConnections,
-                        busy = bankingBusy,
-                        message = bankingMessage,
-                        onConnect = { institution, accountTypes ->
-                            scope.launch {
-                                bankingBusy = true
-                                try {
-                                    val session = withContext(Dispatchers.IO) { liveBanking.connect(institution?.id, accountTypes) }
-                                    awaitingInitialBankSnapshot = true
+                    })
+                    Page.Banking -> BankingScreen(
+                        transactions = bankTransactions,
+                        accounts = bankAccounts,
+                        securities = bankSecurities,
+                        invoices = invoices,
+                        expenses = expenses,
+                        matches = matches,
+                        live = if (!liveBanking.isConfigured) null else LiveBankingUi(
+                            institutions = bankInstitutions,
+                            connections = liveBankConnections,
+                            busy = bankingBusy,
+                            message = bankingMessage,
+                            onConnect = { institution, accountTypes ->
+                                scope.launch {
+                                    bankingBusy = true
                                     try {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.authorizationUrl)))
+                                        val session = withContext(Dispatchers.IO) { liveBanking.connect(institution?.id, accountTypes) }
+                                        awaitingInitialBankSnapshot = true
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.authorizationUrl)))
+                                        } catch (error: Exception) {
+                                            awaitingInitialBankSnapshot = false
+                                            throw error
+                                        }
+                                        bankingMessage = if (institution == null) {
+                                            "Bankauswahl geöffnet. Wähle deine Bank im sicheren Freigabeformular und kehre danach hierher zurück – KontoKlar prüft die Verbindung automatisch."
+                                        } else {
+                                            "Freigabe bei ${institution.name} geöffnet. Kehre danach hierher zurück – KontoKlar prüft die Verbindung automatisch."
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
                                     } catch (error: Exception) {
-                                        awaitingInitialBankSnapshot = false
-                                        throw error
+                                        bankingMessage = error.message ?: "Bankverbindung konnte nicht gestartet werden."
+                                    } finally {
+                                        bankingBusy = false
                                     }
-                                    bankingMessage = if (institution == null) {
-                                        "Bankauswahl geöffnet. Wähle deine Bank im sicheren Freigabeformular und kehre danach hierher zurück – KontoKlar prüft die Verbindung automatisch."
-                                    } else {
-                                        "Freigabe bei ${institution.name} geöffnet. Kehre danach hierher zurück – KontoKlar prüft die Verbindung automatisch."
+                                }
+                            },
+                            onRefresh = {
+                                scope.launch {
+                                    bankingBusy = true
+                                    try {
+                                        if (awaitingInitialBankSnapshot) refreshBankConnectionsUntilReady()
+                                        else {
+                                            refreshBankConnections()
+                                            bankingMessage = "Bankverbindungen aktualisiert."
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        bankingMessage = error.message ?: "Verbindungen konnten nicht aktualisiert werden."
+                                    } finally {
+                                        bankingBusy = false
                                     }
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    bankingMessage = error.message ?: "Bankverbindung konnte nicht gestartet werden."
-                                } finally {
+                                }
+                            },
+                            onSync = { connection ->
+                                scope.launch {
+                                    bankingBusy = true
+                                    runCatching { withContext(Dispatchers.IO) { liveBanking.sync(connection) } }
+                                        .onSuccess { result ->
+                                            if (result.authorizationUrl != null) {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.authorizationUrl)))
+                                                bankingMessage = "Bitte bestätige die Aktualisierung bei ${connection.bankName} und kehre anschließend zurück."
+                                                bankingBusy = false
+                                                return@launch
+                                            }
+                                            val snapshot = result.snapshot
+                                            if (snapshot == null) {
+                                                bankingMessage = if (result.status == "WEB_FORM_REQUIRED") "Bitte schließe die bereits geöffnete Bankfreigabe ab." else "Bankaktualisierung läuft. Tippe gleich noch einmal auf Sync."
+                                                bankingBusy = false
+                                                return@launch
+                                            }
+                                            val freshCount = persistBankSnapshot(snapshot)
+                                            bankingMessage = "${freshCount} neue Umsätze von ${connection.bankName} geladen."
+                                        }
+                                        .onFailure { bankingMessage = it.message ?: "Bankumsätze konnten nicht synchronisiert werden." }
                                     bankingBusy = false
                                 }
-                            }
-                        },
-                        onRefresh = {
-                            scope.launch {
-                                bankingBusy = true
-                                try {
-                                    if (awaitingInitialBankSnapshot) refreshBankConnectionsUntilReady()
-                                    else {
-                                        refreshBankConnections()
-                                        bankingMessage = "Bankverbindungen aktualisiert."
-                                    }
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    bankingMessage = error.message ?: "Verbindungen konnten nicht aktualisiert werden."
-                                } finally {
+                            },
+                            onDelete = { connection ->
+                                scope.launch {
+                                    bankingBusy = true
+                                    runCatching { withContext(Dispatchers.IO) { liveBanking.delete(connection.id) } }
+                                        .onSuccess {
+                                            liveBankConnections = liveBankConnections.filterNot { it.id == connection.id }
+                                            bankAccounts = bankAccounts.filterNot { it.connectionId == connection.id }
+                                            bankSecurities = bankSecurities.filterNot { it.connectionId == connection.id }
+                                            store.saveBankAccounts(bankAccounts)
+                                            store.saveBankSecurities(bankSecurities)
+                                            bankingMessage = "Verbindung zu ${connection.bankName} getrennt. Bereits importierte Buchungen bleiben lokal erhalten."
+                                        }
+                                        .onFailure { bankingMessage = it.message ?: "Bankverbindung konnte nicht getrennt werden." }
                                     bankingBusy = false
                                 }
-                            }
-                        },
-                        onSync = { connection ->
-                            scope.launch {
-                                bankingBusy = true
-                                runCatching { withContext(Dispatchers.IO) { liveBanking.sync(connection) } }
-                                    .onSuccess { result ->
-                                        if (result.authorizationUrl != null) {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.authorizationUrl)))
-                                            bankingMessage = "Bitte bestätige die Aktualisierung bei ${connection.bankName} und kehre anschließend zurück."
-                                            bankingBusy = false
-                                            return@launch
-                                        }
-                                        val snapshot = result.snapshot
-                                        if (snapshot == null) {
-                                            bankingMessage = if (result.status == "WEB_FORM_REQUIRED") "Bitte schließe die bereits geöffnete Bankfreigabe ab." else "Bankaktualisierung läuft. Tippe gleich noch einmal auf Sync."
-                                            bankingBusy = false
-                                            return@launch
-                                        }
-                                        val freshCount = persistBankSnapshot(snapshot)
-                                        bankingMessage = "${freshCount} neue Umsätze von ${connection.bankName} geladen."
-                                    }
-                                    .onFailure { bankingMessage = it.message ?: "Bankumsätze konnten nicht synchronisiert werden." }
-                                bankingBusy = false
-                            }
-                        },
-                        onDelete = { connection ->
-                            scope.launch {
-                                bankingBusy = true
-                                runCatching { withContext(Dispatchers.IO) { liveBanking.delete(connection.id) } }
-                                    .onSuccess {
-                                        liveBankConnections = liveBankConnections.filterNot { it.id == connection.id }
-                                        bankAccounts = bankAccounts.filterNot { it.connectionId == connection.id }
-                                        bankSecurities = bankSecurities.filterNot { it.connectionId == connection.id }
+                            },
+                            onDeleteProfile = {
+                                scope.launch {
+                                    bankingBusy = true
+                                    runCatching {
+                                        withContext(Dispatchers.IO) { liveBanking.deleteProviderProfile() }
+                                    }.onSuccess {
+                                        liveBankConnections = emptyList()
+                                        bankAccounts = bankAccounts.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
+                                        bankSecurities = bankSecurities.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
                                         store.saveBankAccounts(bankAccounts)
                                         store.saveBankSecurities(bankSecurities)
-                                        bankingMessage = "Verbindung zu ${connection.bankName} getrennt. Bereits importierte Buchungen bleiben lokal erhalten."
+                                        bankingMessage = "Anbieterprofil und Bankfreigaben gelöscht. Lokal importierte Umsätze bleiben erhalten."
+                                    }.onFailure { bankingMessage = it.message ?: "Bankprofil konnte nicht gelöscht werden." }
+                                    bankingBusy = false
+                                }
+                            }
+                        ),
+                        onImportStatement = { bankStatementImportLauncher.launch(arrayOf("application/pdf", "application/xml", "text/xml", "application/camt.053+xml", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "*/*")) },
+                        onOpenUrl = { url ->
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                .onFailure { toast = "Die Seite konnte nicht geöffnet werden." }
+                        },
+                        onMatchInvoice = { transaction, invoice ->
+                            if (transaction.amountCents > 0 && transaction.amountCents <= invoiceOutstandingCents(invoice) && invoice.status != "Entwurf") {
+                                runCatching { store.recordInvoicePayment(invoice.id, transaction.amountCents, LocalDate.parse(transaction.date), "Kontoauszug", transaction.id) }
+                                    .onSuccess { paidInvoice ->
+                                        invoices = store.invoices()
+                                        invoicePayments = store.invoicePayments()
+                                        bankTransactions = store.bankTransactions()
+                                        if (paidInvoice.status == "Bezahlt") InvoiceReminderScheduler.cancel(context, invoice.id)
+                                        toast = if (paidInvoice.status == "Bezahlt") "Zahlung ${invoice.number} zugeordnet; Rechnung vollständig bezahlt" else "Teilzahlung ${invoice.number} zugeordnet · Rest ${formatEuro(invoiceOutstandingCents(paidInvoice))}"
                                     }
-                                    .onFailure { bankingMessage = it.message ?: "Bankverbindung konnte nicht getrennt werden." }
-                                bankingBusy = false
+                                    .onFailure { toast = it.message ?: "Zahlung konnte nicht zugeordnet werden." }
                             }
                         },
-                        onDeleteProfile = {
-                            scope.launch {
-                                bankingBusy = true
-                                runCatching {
-                                    withContext(Dispatchers.IO) { liveBanking.deleteProviderProfile() }
-                                }.onSuccess {
-                                    liveBankConnections = emptyList()
-                                    bankAccounts = bankAccounts.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
-                                    bankSecurities = bankSecurities.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
-                                    store.saveBankAccounts(bankAccounts)
-                                    store.saveBankSecurities(bankSecurities)
-                                    bankingMessage = "Anbieterprofil und Bankfreigaben gelöscht. Lokal importierte Umsätze bleiben erhalten."
-                                }.onFailure { bankingMessage = it.message ?: "Bankprofil konnte nicht gelöscht werden." }
-                                bankingBusy = false
+                        onMatchExpense = { transaction, expense ->
+                            if (transaction.amountCents < 0 && transaction.amountCents != Long.MIN_VALUE && -transaction.amountCents == expense.amountCents && bankTransactions.none { it.id != transaction.id && it.matchedExpenseId == expense.id }) {
+                                runCatching { store.recordExpensePayment(expense.id, -transaction.amountCents, LocalDate.parse(transaction.date), "Kontoauszug", transaction.id) }
+                                    .onSuccess {
+                                        expensePayments = store.expensePayments()
+                                        bankTransactions = store.bankTransactions()
+                                        toast = "Bankabbuchung mit Ausgabe ${expense.merchant} abgeglichen"
+                                    }
+                                    .onFailure { toast = it.message ?: "Ausgabezahlung konnte nicht zugeordnet werden." }
                             }
-                        }
-                    ),
-                    onImportStatement = { bankStatementImportLauncher.launch(arrayOf("application/pdf", "application/xml", "text/xml", "application/camt.053+xml", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "*/*")) },
-                    onOpenUrl = { url ->
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                            .onFailure { toast = "Die Seite konnte nicht geöffnet werden." }
-                    },
-                    onMatchInvoice = { transaction, invoice ->
-                        if (transaction.amountCents > 0 && transaction.amountCents <= invoiceOutstandingCents(invoice) && invoice.status != "Entwurf") {
-                            runCatching { store.recordInvoicePayment(invoice.id, transaction.amountCents, LocalDate.parse(transaction.date), "Kontoauszug", transaction.id) }
-                                .onSuccess { paidInvoice ->
-                                    invoices = store.invoices()
-                                    invoicePayments = store.invoicePayments()
-                                    bankTransactions = store.bankTransactions()
-                                    if (paidInvoice.status == "Bezahlt") InvoiceReminderScheduler.cancel(context, invoice.id)
-                                    toast = if (paidInvoice.status == "Bezahlt") "Zahlung ${invoice.number} zugeordnet; Rechnung vollständig bezahlt" else "Teilzahlung ${invoice.number} zugeordnet · Rest ${formatEuro(invoiceOutstandingCents(paidInvoice))}"
-                                }
-                                .onFailure { toast = it.message ?: "Zahlung konnte nicht zugeordnet werden." }
-                        }
-                    },
-                    onMatchExpense = { transaction, expense ->
-                        if (transaction.amountCents < 0 && transaction.amountCents != Long.MIN_VALUE && -transaction.amountCents == expense.amountCents && bankTransactions.none { it.id != transaction.id && it.matchedExpenseId == expense.id }) {
-                            runCatching { store.recordExpensePayment(expense.id, -transaction.amountCents, LocalDate.parse(transaction.date), "Kontoauszug", transaction.id) }
+                        },
+                        onClassifyTransaction = { transaction, classification ->
+                            runCatching { store.updateBankTransactionClassification(transaction.id, classification) }
                                 .onSuccess {
-                                    expensePayments = store.expensePayments()
                                     bankTransactions = store.bankTransactions()
-                                    toast = "Bankabbuchung mit Ausgabe ${expense.merchant} abgeglichen"
+                                    toast = if (classification.isBlank()) "Kennzeichnung entfernt" else "Bankumsatz als „$classification“ markiert"
                                 }
-                                .onFailure { toast = it.message ?: "Ausgabezahlung konnte nicht zugeordnet werden." }
+                                .onFailure { toast = it.message ?: "Kennzeichnung konnte nicht gespeichert werden." }
+                        },
+                        onDeleteTransaction = { transaction ->
+                            runCatching { store.deleteUnmatchedBankTransaction(transaction.id) }
+                                .onSuccess { bankTransactions = store.bankTransactions(); toast = "Lokaler Bankumsatz gelöscht" }
+                                .onFailure { toast = it.message ?: "Bankumsatz konnte nicht gelöscht werden." }
                         }
-                    },
-                    onClassifyTransaction = { transaction, classification ->
-                        runCatching { store.updateBankTransactionClassification(transaction.id, classification) }
-                            .onSuccess {
-                                bankTransactions = store.bankTransactions()
-                                toast = if (classification.isBlank()) "Kennzeichnung entfernt" else "Bankumsatz als „$classification“ markiert"
-                            }
-                            .onFailure { toast = it.message ?: "Kennzeichnung konnte nicht gespeichert werden." }
-                    },
-                    onDeleteTransaction = { transaction ->
-                        runCatching { store.deleteUnmatchedBankTransaction(transaction.id) }
-                            .onSuccess { bankTransactions = store.bankTransactions(); toast = "Lokaler Bankumsatz gelöscht" }
-                            .onFailure { toast = it.message ?: "Bankumsatz konnte nicht gelöscht werden." }
-                    }
-                )
+                    )
+                }
             }
-        }
-        }
         }
         if (dialog != null) ActionDialog(
             title = dialog!!,

@@ -37,7 +37,7 @@ internal fun ExpensesScreen(expenses: List<Expense>, onScan: () -> Unit, onImpor
     LazyColumn(contentPadding = PagePadding) {
         item {
             Button(onClick = onScan, Modifier.fillMaxWidth().padding(top = 8.dp)) { Icon(Icons.Default.DocumentScanner, null); Spacer(Modifier.width(8.dp)); Text("Beleg scannen") }
-            OutlinedButton(onClick = onImportInvoice, Modifier.fillMaxWidth()) { Text("E-Rechnung importieren") }
+            OutlinedButton(onClick = onImportInvoice, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("E-Rechnung importieren") }
         }
         if (expenses.isEmpty()) item { Sentence(listOf(Words("Noch keine Ausgaben. Scanne einen Beleg oder tippe auf das Plus."))) }
         else item { SearchField(query, { query = it }, "Ausgaben durchsuchen") }

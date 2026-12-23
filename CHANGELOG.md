@@ -14,7 +14,6 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 - Uhrzeit und Akkustand sind über der App wieder lesbar.
 - Die App ist durchgehend deutsch. Die unvollständige englische Übersetzung entfällt.
 - Lizenzen und Versionshinweise öffnen als eigene Seite. Lange Dialoge lassen sich scrollen.
-
 - Die Übersicht sagt in einem Satz, was dir noch zusteht und was überfällig ist. Darunter steht, was auf dich wartet.
 - Rechnungen sind nach überfällig, offen, Entwurf und bezahlt gruppiert, Ausgaben und Buchungen nach Monat.
 - Die Bankseite zeigt zuerst Buchungen, die zu einer Rechnung oder einem Beleg passen.

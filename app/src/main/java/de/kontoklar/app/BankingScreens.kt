@@ -213,11 +213,11 @@ private fun BookingDialog(
                 if (suggestion != null) Button(onClick = onMatch, Modifier.fillMaxWidth()) { Text(suggestion) }
                 if (undecided) {
                     HorizontalDivider(color = Hairline)
-                    Text("Oder selbst kennzeichnen", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(if (suggestion == null) "Selbst kennzeichnen" else "Oder selbst kennzeichnen", color = Ink, fontWeight = FontWeight.SemiBold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BANK_TRANSACTION_CLASSIFICATIONS.forEach { label ->
                             val chosen = transaction.userClassification == label
-                            FilterChip(chosen, { onClassify(if (chosen) "" else label) }, { Text(label) })
+                            FilterChip(chosen, { onClassify(if (chosen) "" else label) }, { Text(label, Modifier.padding(vertical = 6.dp)) })
                         }
                     }
                     Text("Nur eine Sortierhilfe ohne Wirkung auf Steuerwerte.", color = Muted, fontSize = 13.sp)

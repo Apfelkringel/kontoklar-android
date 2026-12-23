@@ -391,6 +391,13 @@ private fun KontoKlarApp() {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val twoColumns = LocalConfiguration.current.screenWidthDp >= 840
     val isCurrent = { item: Page -> page == item || (page == Page.Taxes && item == Page.More) }
+    val addButton = @Composable {
+        if (page == Page.Home || page == Page.Invoices || page == Page.Expenses) {
+            FloatingActionButton(onClick = { dialog = if (page == Page.Expenses) "Beleg erfassen" else "Neue Rechnung" }, containerColor = Forest, contentColor = OnForest) {
+                Icon(Icons.Default.Add, if (page == Page.Expenses) "Beleg erfassen" else "Neue Rechnung")
+            }
+        }
+    }
     Scaffold(
         containerColor = Canvas,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -407,16 +414,10 @@ private fun KontoKlarApp() {
             }
         },
         floatingActionButtonPosition = FabPosition.Center,
-        floatingActionButton = {
-            if (page == Page.Home || page == Page.Invoices || page == Page.Expenses) {
-                FloatingActionButton(onClick = { dialog = when (page) { Page.Expenses -> "Beleg erfassen"; else -> "Neue Rechnung" } }, containerColor = Forest, contentColor = OnForest) {
-                    Icon(Icons.Default.Add, contentDescription = "Hinzufügen")
-                }
-            }
-        }
+        floatingActionButton = { if (!wide) addButton() }
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
-            if (wide) NavigationRail(containerColor = Canvas) {
+            if (wide) NavigationRail(containerColor = Canvas, header = { Box(Modifier.size(56.dp)) { addButton() } }) {
                 Page.navigation.forEach { item ->
                     NavigationRailItem(
                         selected = isCurrent(item), onClick = { page = item },
@@ -1172,7 +1173,7 @@ private fun SupportDialog(onDismiss: () -> Unit) {
                 Text("Daten & Synchronisierung", color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Rechnungen, Ausgaben, Kunden und Bankimporte werden lokal auf diesem Gerät gespeichert. Für den Gerätewechsel kannst du unter Mehr → Dokumente eine verschlüsselte Sicherung erstellen. Das Sicherungspasswort ist nicht wiederherstellbar.", color = Muted, fontSize = 13.sp)
                 Text("App aktualisieren", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Öffne Mehr und verwende die Update-Karte. KontoKlar prüft die GitHub-Veröffentlichung, verifiziert die APK und übergibt sie an den Android-Paketinstaller.", color = Muted, fontSize = 13.sp)
+                Text("Unter Mehr siehst du, ob es eine neuere Version gibt. KontoKlar prüft den Download auf Echtheit, danach installiert ihn Android.", color = Muted, fontSize = 13.sp)
                 Text("Rechnungen & Steuern", color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("PDF- und Steuerfunktionen sind Arbeitswerkzeuge. Prüfe Pflichtangaben, Fristen und E-Rechnungen selbst oder mit fachlicher Unterstützung. Der Fristenplaner leitet keine gesetzlichen Termine ab.", color = Muted, fontSize = 13.sp)
                 Text("Wenn du Unterstützung anfragst, teile nur Informationen, die du selbst freigeben möchtest. Die Diagnose unten enthält keine Buchungen, Belege oder Unternehmensdaten.", color = Muted, fontSize = 12.sp)

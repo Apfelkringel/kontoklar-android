@@ -79,7 +79,7 @@ class LooksTest(private val look: Look) {
         app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Laden 2"))
         screenshot("8-buchungen")
         app.onNode(hasText("Laden 2") and hasClickAction()).performClick()
-        app.onNodeWithText("Oder selbst kennzeichnen").assertExists()
+        app.onNodeWithText("Selbst kennzeichnen").assertExists()
         screenshot("9-buchung")
     }
 

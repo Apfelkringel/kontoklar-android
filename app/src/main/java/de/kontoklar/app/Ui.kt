@@ -30,11 +30,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+
+private val germanText = TextStyle(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph, localeList = LocaleList("de"))
 
 @Composable
 internal fun KontoKlarTheme(content: @Composable () -> Unit) {
@@ -45,7 +50,7 @@ internal fun KontoKlarTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(
             colorScheme = palette.colorScheme(dark),
-            typography = Typography(bodyLarge = TextStyle(fontSize = 16.sp), bodyMedium = TextStyle(fontSize = 14.sp)),
+            typography = Typography(bodyLarge = germanText.copy(fontSize = 16.sp), bodyMedium = germanText.copy(fontSize = 14.sp)),
             content = content
         )
     }

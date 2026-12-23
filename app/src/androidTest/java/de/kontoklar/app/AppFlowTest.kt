@@ -79,7 +79,7 @@ class AppFlowTest {
         openTab(R.string.nav_expenses)
         screenshot("7-ausgaben")
         app.runOnUiThread { app.activity.onBackPressedDispatcher.onBackPressed() }
-        app.onNodeWithText("Dir stehen noch 476,00 € zu.", substring = true).assertIsDisplayed()
+        app.onNodeWithText("Dir stehen noch 476,00\u00A0€ zu.", substring = true).assertIsDisplayed()
     }
 
     @Test fun paymentDateComesFromACalendar() {

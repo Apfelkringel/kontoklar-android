@@ -10,15 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,10 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
@@ -42,6 +37,7 @@ internal val MonthNames = listOf("Januar", "Februar", "März", "April", "Mai", "
 internal fun OverviewScreen(
     data: AppState,
     matches: BankMatches,
+    twoColumns: Boolean,
     onWriteInvoice: () -> Unit,
     onOpen: (TodoTarget) -> Unit,
     onSelectInvoice: (Invoice) -> Unit,
@@ -55,7 +51,7 @@ internal fun OverviewScreen(
     val recent = remember(data.invoices, data.expenses) {
         (data.invoices.map { it.date to it } + data.expenses.map { it.date to it }).sortedByDescending { it.first }.take(5).map { it.second }
     }
-    LazyColumn(contentPadding = PagePadding) {
+    val now: LazyListScope.() -> Unit = {
         item {
             Sentence(headline.words)
             Button(onClick = { headline.invoice?.let(onSelectInvoice) ?: onWriteInvoice() }) { Text(headline.actionLabel) }
@@ -64,6 +60,8 @@ internal fun OverviewScreen(
             item { Heading("Wartet auf dich") }
             items(todos) { todo -> Line(todo.text, todo.amount, amountTone = if (todo.amount == "überfällig") Tone.Late else Tone.Good, onClick = { onOpen(todo.target) }) }
         }
+    }
+    val past: LazyListScope.() -> Unit = {
         if (data.invoices.isNotEmpty() || data.expenses.isNotEmpty()) item { YearInReview(data.invoices, data.expenses, today) }
         if (data.bankAccounts.isNotEmpty() || data.bankSecurities.isNotEmpty()) item {
             val totals = euroBankTotals(data.bankAccounts, data.bankSecurities)
@@ -79,6 +77,10 @@ internal fun OverviewScreen(
             }
         }
     }
+    if (twoColumns) Row {
+        LazyColumn(Modifier.weight(1f), contentPadding = PagePadding, content = now)
+        LazyColumn(Modifier.weight(1f), contentPadding = PagePadding, content = past)
+    } else LazyColumn(contentPadding = PagePadding) { now(); past() }
 }
 
 @Composable
@@ -87,11 +89,7 @@ private fun YearInReview(invoices: List<Invoice>, expenses: List<Expense>, today
     val months = remember(year, invoices, expenses) { financialYearTrend(year, invoices, expenses) }
     var month by rememberSaveable(year) { mutableIntStateOf((months.lastOrNull { it.issuedInvoiceCents > 0 || it.expenseCents > 0 }?.month ?: 1)) }
     val peak = months.maxOf { maxOf(it.issuedInvoiceCents, it.expenseCents) }
-    Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Dein Jahr $year", Modifier.weight(1f).semantics { heading() }, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        IconButton(onClick = { year-- }) { Icon(Icons.Default.ChevronLeft, "Vorjahr", tint = Forest) }
-        IconButton(onClick = { year++ }, enabled = year < today.year) { Icon(Icons.Default.ChevronRight, "Folgejahr", tint = if (year < today.year) Forest else Hairline) }
-    }
+    YearHeading("Dein Jahr $year", year) { year = it }
     Line("In Rechnung gestellt", formatEuro(months.sumOf(FinancialMonthTotal::issuedInvoiceCents)), amountTone = Tone.Good)
     Line("Ausgegeben", formatEuro(months.sumOf(FinancialMonthTotal::expenseCents)))
     if (peak == 0L) return
@@ -119,7 +117,7 @@ private fun YearInReview(invoices: List<Invoice>, expenses: List<Expense>, today
 }
 
 @Composable
-private fun Bar(cents: Long, peak: Long, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+private fun Bar(cents: Long, peak: Long, color: Color, modifier: Modifier) {
     if (cents > 0) Box(modifier.fillMaxHeight((cents.toFloat() / peak).coerceIn(.03f, 1f)).background(color, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
     else Box(modifier)
 }

@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -388,6 +389,7 @@ private fun KontoKlarApp() {
     LaunchedEffect(toast) { toast?.let { snackbar.showSnackbar(it); toast = null } }
 
     val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val twoColumns = LocalConfiguration.current.screenWidthDp >= 840
     val isCurrent = { item: Page -> page == item || (page == Page.Taxes && item == Page.More) }
     Scaffold(
         containerColor = Canvas,
@@ -398,12 +400,13 @@ private fun KontoKlarApp() {
                     NavigationBarItem(
                         selected = isCurrent(item), onClick = { page = item },
                         icon = { Icon(item.icon, null) },
-                        label = { Text(stringResource(item.title), fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                        label = { Text(stringResource(item.title), fontSize = with(LocalDensity.current) { 12.dp.toSp() }, letterSpacing = 0.sp, maxLines = 1, softWrap = false) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Forest, selectedTextColor = Forest, indicatorColor = Mint, unselectedIconColor = Muted, unselectedTextColor = Muted)
                     )
                 }
             }
         },
+        floatingActionButtonPosition = FabPosition.Center,
         floatingActionButton = {
             if (page == Page.Home || page == Page.Invoices || page == Page.Expenses) {
                 FloatingActionButton(onClick = { dialog = when (page) { Page.Expenses -> "Beleg erfassen"; else -> "Neue Rechnung" } }, containerColor = Forest, contentColor = OnForest) {
@@ -422,11 +425,11 @@ private fun KontoKlarApp() {
                     )
                 }
             }
-            Column(Modifier.weight(1f).wrapContentWidth().widthIn(max = 640.dp).fillMaxSize()) {
+            Column(Modifier.weight(1f).wrapContentWidth().widthIn(max = if (page == Page.Home && twoColumns) 1080.dp else 640.dp).fillMaxSize()) {
                 Header(stringResource(page.title), profile, onOpenProfile = { dialog = "Unternehmensprofil" })
                 when (page) {
                     Page.Home -> OverviewScreen(
-                        data, matches,
+                        data, matches, twoColumns,
                         onWriteInvoice = { dialog = "Neue Rechnung" },
                         onOpen = { target ->
                             when (target) {
@@ -1238,7 +1241,6 @@ internal fun AppUpdateCard() {
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var installerOpened by remember { mutableStateOf(false) }
-    var openNotesDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val checkForUpdates: () -> Unit = {
         if (!checking && !downloading) {
@@ -1286,86 +1288,40 @@ internal fun AppUpdateCard() {
     LaunchedEffect(Unit) {
         checkForUpdates()
     }
-    Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.SystemUpdate, null, tint = Forest)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("App-Updates", color = Ink, fontWeight = FontWeight.Bold)
-                    Text("Installiert: ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp)
-                }
-                if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Forest)
-                else TextButton(onClick = checkForUpdates, enabled = !downloading) { Text("Prüfen") }
-            }
-            when {
-                checking -> Text("Suche nach einer neuen Version …", color = Muted, fontSize = 12.sp)
-                release == null -> Text("Kein Release gefunden.", color = Muted, fontSize = 12.sp)
-                else -> {
-                    val latest = release!!
-                    val hasUpdate = isNewerVersion(latest.version, BuildConfig.VERSION_NAME)
-                    Text(if (hasUpdate) "Version ${latest.version} ist verfügbar." else "Du verwendest die aktuelle Version (${latest.version}).", color = if (hasUpdate) Forest else Muted, fontSize = 12.sp)
-                    if (latest.notes.isNotBlank()) Text(latest.notes, color = Muted, fontSize = 12.sp, maxLines = 5)
-                    if (latest.notes.isNotBlank()) TextButton(onClick = { openNotesDialog = true }) { Text("Vollständige Notizen anzeigen", color = Forest, fontSize = 12.sp) }
-                    if (latest.apkUrl.isNotBlank()) TextButton(onClick = {
-                        val shareText = "KontoKlar v${latest.version} ist verfügbar. APK: ${latest.apkUrl}" + if (latest.notes.isNotBlank()) "\n\n${latest.notes}" else ""
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "KontoKlar v${latest.version}")
-                            putExtra(Intent.EXTRA_TEXT, shareText)
-                        }
-                        context.startActivity(Intent.createChooser(intent, "Update teilen"))
-                    }) { Text("Update-Link teilen", color = Forest, fontSize = 12.sp) }
-                    if (hasUpdate) {
-                        Button(
-                            onClick = {
-                                if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
-                                    installPermissionLauncher.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
-                                } else {
-                                    startDownload(latest)
-                                }
-                            },
-                            enabled = !downloading && !installerOpened,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Forest),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            if (downloading) CircularProgressIndicator(Modifier.size(18.dp), color = OnForest, strokeWidth = 2.dp)
-                            Text(when {
-                                downloading -> "APK wird geprüft …"
-                                installerOpened -> "Im Android-Installer geöffnet"
-                                else -> "Update installieren"
-                            })
-                        }
-                        if (downloading) Text("APK wird geladen und auf Echtheit geprüft …", color = Muted, fontSize = 12.sp)
-                        if (installerOpened) Text("Bestätige die Installation im Android-Systemdialog.", color = Forest, fontSize = 12.sp)
-                        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
-                            Text("Für die Installation musst du KontoKlar einmalig in den Android-Einstellungen als Installationsquelle erlauben.", color = Muted, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-            if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-            Text("Downloads kommen signiert aus den öffentlichen GitHub-Releases. Android zeigt vor dem Installieren seine Systembestätigung.", color = Muted, fontSize = 12.sp)
-        }
-    }
-    if (openNotesDialog && release != null) {
-        val latest = release!!
-        AlertDialog(
-            onDismissRequest = { openNotesDialog = false },
-            title = { Text("Release v${latest.version}") },
-            text = { Text(latest.notes.ifBlank { "Keine Beschreibung vorhanden." }, color = Ink, fontSize = 13.sp) },
-            confirmButton = { TextButton(onClick = { openNotesDialog = false }) { Text("Schließen", color = Forest) } },
-            dismissButton = {
-                TextButton(onClick = {
-                    openNotesDialog = false
-                    val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(latest.apkUrl))
-                    if (viewIntent.resolveActivity(context.packageManager) != null) context.startActivity(viewIntent)
-                }) { Text("Im Browser öffnen", color = Forest) }
+    val latest = release
+    val update = latest?.takeIf { isNewerVersion(it.version, BuildConfig.VERSION_NAME) }
+    Line(
+        "Version ${BuildConfig.VERSION_NAME}", if (checking || downloading) "" else "Prüfen",
+        when {
+            checking -> "Suche nach einer neuen Version …"
+            update != null -> "Version ${update.version} ist verfügbar"
+            latest != null -> "Das ist die aktuelle Version"
+            else -> "Ob es eine neuere Version gibt, ist nicht bekannt"
+        },
+        Tone.Good, if (update != null) Forest else Muted, onClick = checkForUpdates
+    )
+    error?.let { Text(it, color = Late, fontSize = 13.sp) }
+    if (update != null) {
+        val mayInstall = context.packageManager.canRequestPackageInstalls()
+        Button(
+            onClick = {
+                if (mayInstall) startDownload(update)
+                else installPermissionLauncher.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
             },
-            containerColor = Paper
-        )
+            Modifier.fillMaxWidth(), enabled = !downloading && !installerOpened
+        ) { Text(if (downloading) "Wird geladen und geprüft …" else if (installerOpened) "Im Android-Installer geöffnet" else "Update installieren") }
+        Note(when {
+            installerOpened -> "Bestätige die Installation im Fenster von Android."
+            mayInstall -> "KontoKlar prüft den Download auf Echtheit. Danach fragt Android, ob du installieren willst."
+            else -> "Android fragt einmal, ob KontoKlar Apps installieren darf."
+        })
     }
+    if (latest != null && latest.apkUrl.isNotBlank()) Line("App-Link teilen", "", onClick = {
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "KontoKlar ${latest.version}")
+            .putExtra(Intent.EXTRA_TEXT, "KontoKlar ${latest.version} für Android: ${latest.apkUrl}")
+        context.startActivity(Intent.createChooser(share, "App-Link teilen"))
+    })
 }
 
 @Composable

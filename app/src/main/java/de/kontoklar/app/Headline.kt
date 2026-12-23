@@ -34,7 +34,7 @@ internal fun headline(invoices: List<Invoice>, today: LocalDate): Headline {
     if (late.isNotEmpty()) {
         val (oldest, dueDate) = late.first()
         val days = ChronoUnit.DAYS.between(dueDate, today)
-        val since = Words(if (days == 1L) "gestern" else "$days Tagen", Tone.Late)
+        val since = Words(if (days == 1L) "gestern" else "$days\u00A0Tagen", Tone.Late)
         return if (late.size == 1) Headline(claim + Words(" Die Rechnung an ${oldest.customer} ist seit ") + since + Words(" überfällig."), "Rechnung öffnen", oldest)
         else Headline(
             claim + Words(" Davon sind ") + Words(formatEuro(late.sumOf { invoiceOutstandingCents(it.first) }), Tone.Late) + Words(" überfällig, am längsten bei ${oldest.customer} seit ") + since + Words("."),

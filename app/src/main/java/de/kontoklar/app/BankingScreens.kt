@@ -62,6 +62,7 @@ internal fun bankingSentence(transactions: List<BankTransaction>, matches: BankM
     else -> listOf(Words("Alles zugeordnet,", Tone.Good), Words(" was sich zuordnen lässt."))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BankingScreen(
     transactions: List<BankTransaction>,
@@ -127,7 +128,7 @@ internal fun BankingScreen(
     LazyColumn(contentPadding = PagePadding) {
         item {
             Sentence(bankingSentence(transactions, matches))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onImportStatement) { Text("Kontoauszug importieren") }
                 TextButton(onClick = { guideOpen = true }) { Text("Anleitung") }
             }

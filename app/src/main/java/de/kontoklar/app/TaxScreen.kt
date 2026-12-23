@@ -11,8 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircleOutline
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,13 +38,12 @@ internal fun taxSentence(report: TaxYearReport): List<Words> =
     if (report.issuedInvoiceCount == 0 && report.expenseCents == 0L) listOf(Words("Für ${report.year} ist noch nichts erfasst."))
     else listOf(
         Words("${report.year} hast du "), Words(formatEuro(report.issuedInvoiceCents), Tone.Good), Words(" in Rechnung gestellt und "),
-        Words(formatEuro(report.expenseCents), Tone.Late), Words(" ausgegeben.")
+        Words(formatEuro(report.expenseCents)), Words(" ausgegeben.")
     )
 
 @Composable
 internal fun TaxScreen(data: AppState, onSaveDeadlines: (List<TaxDeadline>) -> Unit, onOpenProfile: () -> Unit, onShare: () -> Unit) {
-    val thisYear = LocalDate.now().year
-    var year by rememberSaveable { mutableIntStateOf(thisYear) }
+    var year by rememberSaveable { mutableIntStateOf(LocalDate.now().year) }
     var newDeadline by rememberSaveable { mutableStateOf(false) }
     val report = remember(year, data.invoices, data.expenses) { taxYearReport(year, data.invoices, data.expenses) }
     val cash = remember(year, data.invoicePayments, data.expensePayments) { recordedCashYearTotals(year, data.invoicePayments, data.expensePayments) }
@@ -57,11 +54,8 @@ internal fun TaxScreen(data: AppState, onSaveDeadlines: (List<TaxDeadline>) -> U
     if (newDeadline) DeadlineDialog(onDismiss = { newDeadline = false }, onSave = { newDeadline = false; onSaveDeadlines(data.taxDeadlines + it) })
     LazyColumn(contentPadding = PagePadding) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Sentence(taxSentence(report)) }
-                IconButton(onClick = { year-- }) { Icon(Icons.Default.ChevronLeft, "Vorjahr", tint = Forest) }
-                IconButton(onClick = { year++ }, enabled = year < thisYear) { Icon(Icons.Default.ChevronRight, "Folgejahr", tint = if (year < thisYear) Forest else Hairline) }
-            }
+            YearHeading("Dein Steuerjahr $year", year) { year = it }
+            Sentence(taxSentence(report))
         }
         item {
             Button(onClick = onShare, Modifier.fillMaxWidth()) { Text("Mit Steuerberater teilen") }

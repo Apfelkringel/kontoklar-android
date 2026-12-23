@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 
 /** Every page is one column on the canvas: a sentence, then headings and rows. */
 internal val PagePadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp)
@@ -44,7 +47,7 @@ internal fun toneColor(tone: Tone): Color = when (tone) {
 internal fun Sentence(words: List<Words>, modifier: Modifier = Modifier) {
     val text = buildAnnotatedString {
         words.forEach { word ->
-            withStyle(SpanStyle(color = toneColor(word.tone), fontWeight = if (word.tone == Tone.Plain) FontWeight.Medium else FontWeight.Bold)) { append(word.text) }
+            withStyle(SpanStyle(color = toneColor(word.tone), fontWeight = if (word.tone == Tone.Plain) FontWeight.Medium else FontWeight.Bold)) { append(word.text.replace(" €", "\u00A0€")) }
         }
     }
     Text(text, modifier.padding(top = 12.dp, bottom = 16.dp), fontSize = 26.sp, lineHeight = 34.sp)
@@ -85,3 +88,13 @@ internal fun SearchField(query: String, onChange: (String) -> Unit, label: Strin
     trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Default.Clear, "Suche löschen", tint = Muted) } },
     label = { Text(label) }
 )
+
+@Composable
+internal fun YearHeading(title: String, year: Int, onYear: (Int) -> Unit) {
+    val last = LocalDate.now().year
+    Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f).semantics { heading() }, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        IconButton(onClick = { onYear(year - 1) }) { Icon(Icons.Default.ChevronLeft, "Vorjahr", tint = Forest) }
+        IconButton(onClick = { onYear(year + 1) }, enabled = year < last) { Icon(Icons.Default.ChevronRight, "Folgejahr", tint = if (year < last) Forest else Hairline) }
+    }
+}

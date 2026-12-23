@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -38,6 +39,7 @@ class LooksTest(private val look: Look) {
 
     @get:Rule(order = 0) val setting = object : ExternalResource() {
         override fun before() {
+            shell("settings put global hide_error_dialogs 1")
             shell(look.on)
             if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, Manifest.permission.POST_NOTIFICATIONS)
             val years = threeYears()
@@ -62,7 +64,7 @@ class LooksTest(private val look: Look) {
     @Test fun everyPageOpens() {
         app.onNodeWithText("Dir stehen noch", substring = true).assertExists()
         screenshot("1-uebersicht")
-        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Letzte Aktivitäten"))
+        app.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Letzte Aktivitäten"))
         screenshot("2-jahr")
         openTab(R.string.nav_invoices)
         screenshot("3-rechnungen")

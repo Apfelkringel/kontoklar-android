@@ -33,7 +33,7 @@ class HeadlineTest {
         val half = invoice("Nord", 10_000, "2026-12-22", "Teilbezahlt", 4_000)
         expect("Dir stehen noch 60,00 € zu. Die Rechnung an Nord ist seit gestern überfällig.", "Rechnung öffnen", listOf(half), "Nord")
         expect(
-            "Dir stehen noch 360,00 € zu. Davon sind 260,00 € überfällig, am längsten bei Süd seit 13 Tagen.", "Älteste Rechnung öffnen",
+            "Dir stehen noch 360,00 € zu. Davon sind 260,00 € überfällig, am längsten bei Süd seit 13\u00A0Tagen.", "Älteste Rechnung öffnen",
             listOf(half, invoice("Süd", 20_000, "2026-12-10"), invoice("West", 10_000, "2027-01-04")), "Süd"
         )
     }

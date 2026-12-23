@@ -533,6 +533,8 @@ class LocalData(context: Context) {
     fun saveExpenses(values: List<Expense>) = write("expenses", values.map(::expenseToJson))
     fun saveProjects(values: List<Project>) = write("projects", values.map(::projectToJson))
     fun saveTimeEntries(values: List<TimeEntry>) = write("time_entries", values.map(::timeEntryToJson))
+
+    fun deleteProject(projectId: String) = saveProjects(projects().withoutProject(projectId))
     fun saveExpensePayments(values: List<ExpensePayment>) = write("expense_payments", values.map(::expensePaymentToJson))
     fun saveBankTransactions(values: List<BankTransaction>) = write("bank_transactions", values.map(::bankTransactionToJson))
     fun saveBankAccounts(values: List<BankAccountSummary>) = write("bank_accounts", values.map(::bankAccountToJson))

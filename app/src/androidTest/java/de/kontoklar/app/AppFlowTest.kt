@@ -1,0 +1,91 @@
+package de.kontoklar.app
+
+import android.Manifest
+import android.graphics.Bitmap
+import android.os.Build
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import java.io.File
+import java.time.LocalDate
+
+/** Drives the real app with sample data. The pictures end up in the CI artifact `app-screens`. */
+@RunWith(AndroidJUnit4::class)
+class AppFlowTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val today = LocalDate.now()
+
+    @get:Rule(order = 0) val sampleData = object : ExternalResource() {
+        override fun before() {
+            if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(instrumentation.targetContext.packageName, Manifest.permission.POST_NOTIFICATIONS)
+            LocalData(instrumentation.targetContext).apply {
+                clearAllLocalData()
+                saveBusinessProfile(BusinessProfile(businessName = "Atelier Beispiel", contactName = "Alex Beispiel"))
+                saveInvoices(listOf(
+                    Invoice(number = "RE-0002", customer = "Muster GmbH", description = "Website", amountCents = 119_000, vatRatePercent = 19),
+                    Invoice(number = "RE-0001", customer = "Café Beispiel", description = "Speisekarte", amountCents = 47_600, vatRatePercent = 19, status = "Versendet", date = today.minusMonths(1).toString())
+                ))
+                saveExpenses(listOf(Expense(merchant = "Papierladen", category = "Büro", amountCents = 3_490)))
+            }
+        }
+
+        override fun after() {
+            LocalData(instrumentation.targetContext).clearAllLocalData()
+        }
+    }
+
+    @get:Rule(order = 1) val app = createAndroidComposeRule<MainActivity>()
+
+    @Test fun draftCanBeSentAndPaidInParts() {
+        screenshot("1-uebersicht")
+        openTab(R.string.nav_invoices)
+        screenshot("2-rechnungen")
+        app.onNodeWithText("Muster GmbH").performClick()
+        screenshot("3-entwurf")
+        app.onNodeWithText("Als versendet markieren").performScrollTo().performClick()
+
+        app.onNodeWithText("Muster GmbH").performClick()
+        app.onNodeWithText("Zahlungseingang (€)").performScrollTo().performTextInput("400")
+        app.onNodeWithText("Zahlung erfassen").performScrollTo().performClick()
+
+        app.onNodeWithText("400,00 € · manuell erfasst", substring = true).performScrollTo().assertIsDisplayed()
+        screenshot("4-teilzahlung")
+    }
+
+    @Test fun licensesAreReadable() {
+        openTab(R.string.nav_more)
+        screenshot("5-mehr")
+        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(app.activity.getString(R.string.menu_licenses)))
+        app.onNodeWithText(app.activity.getString(R.string.menu_licenses)).performClick()
+        screenshot("6-lizenzen")
+        app.onNodeWithText("Jetpack Compose", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun backReturnsToTheOverview() {
+        openTab(R.string.nav_expenses)
+        screenshot("7-ausgaben")
+        app.runOnUiThread { app.activity.onBackPressedDispatcher.onBackPressed() }
+        app.onNodeWithText("Dein Überblick").assertIsDisplayed()
+    }
+
+    private fun openTab(label: Int) = app.onNode(hasText(app.activity.getString(label)) and hasClickAction()).performClick()
+
+    private fun screenshot(name: String) {
+        app.waitForIdle()
+        val directory = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        File(directory, "$name.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

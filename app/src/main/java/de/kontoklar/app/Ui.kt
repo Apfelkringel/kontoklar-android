@@ -1,7 +1,11 @@
 package de.kontoklar.app
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -15,16 +19,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.sp
@@ -33,38 +36,20 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-private val KontoKlarColors = lightColorScheme(
-    primary = Forest,
-    onPrimary = Color.White,
-    primaryContainer = Mint,
-    onPrimaryContainer = Ink,
-    secondary = Forest,
-    onSecondary = Color.White,
-    secondaryContainer = Mint,
-    onSecondaryContainer = Ink,
-    background = Canvas,
-    onBackground = Ink,
-    surface = Color.White,
-    onSurface = Ink,
-    surfaceVariant = Mint,
-    onSurfaceVariant = Muted,
-    surfaceTint = Color.White,
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color.White,
-    surfaceContainer = Color.White,
-    surfaceContainerHigh = Color.White,
-    surfaceContainerHighest = Mint,
-    outline = Color(0xFF9AA8A1),
-    outlineVariant = Color(0xFFDCE5E0),
-    error = Color(0xFF9B3D24)
-)
-
 @Composable
-internal fun KontoKlarTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = KontoKlarColors,
-    typography = Typography(bodyLarge = TextStyle(fontSize = 16.sp), bodyMedium = TextStyle(fontSize = 14.sp)),
-    content = content
-)
+internal fun KontoKlarTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val palette = if (dark) NightPalette else DayPalette
+    val activity = LocalActivity.current as? ComponentActivity
+    LaunchedEffect(dark) { activity?.enableEdgeToEdge() }
+    CompositionLocalProvider(LocalPalette provides palette) {
+        MaterialTheme(
+            colorScheme = palette.colorScheme(dark),
+            typography = Typography(bodyLarge = TextStyle(fontSize = 16.sp), bodyMedium = TextStyle(fontSize = 14.sp)),
+            content = content
+        )
+    }
+}
 
 private val germanDate = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 

@@ -79,7 +79,7 @@ class AppFlowTest {
         openTab(R.string.nav_expenses)
         screenshot("7-ausgaben")
         app.runOnUiThread { app.activity.onBackPressedDispatcher.onBackPressed() }
-        app.onNodeWithText("Dein Überblick").assertIsDisplayed()
+        app.onNodeWithText("Dir stehen noch 476,00 € zu.", substring = true).assertIsDisplayed()
     }
 
     @Test fun paymentDateComesFromACalendar() {
@@ -99,11 +99,9 @@ class AppFlowTest {
     }
 
     @Test fun overviewShowsAnotherYear() {
+        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Dein Jahr ${today.year}"))
         app.onNodeWithContentDescription("Vorjahr").performClick()
-        app.onNodeWithText("GESTELLTE RECHNUNGEN · ${today.year - 1}").assertIsDisplayed()
-        app.onNodeWithContentDescription("Folgejahr").performClick()
-        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Monatsverlauf"))
-        screenshot("9-monatsverlauf")
+        app.onNodeWithText("Dein Jahr ${today.year - 1}").assertIsDisplayed()
     }
 
     private fun openTab(label: Int) = app.onNode(hasText(app.activity.getString(label)) and hasClickAction()).performClick()

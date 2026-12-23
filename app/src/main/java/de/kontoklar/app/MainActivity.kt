@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,8 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -46,12 +45,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
-
-internal val Ink = Color(0xFF172823)
-internal val Forest = Color(0xFF176B52)
-internal val Mint = Color(0xFFE7F3EC)
-internal val Canvas = Color(0xFFF7F8F5)
-internal val Muted = Color(0xFF78827D)
 
 class MainActivity : ComponentActivity() {
     var resumeVersion by mutableIntStateOf(0)
@@ -90,7 +83,6 @@ private enum class Page {
     Banking
 }
 
-private data class Entry(val title: String, val subtitle: String, val amount: String, val icon: ImageVector, val tint: Color)
 private data class InvoiceLineInput(val description: String, val amount: String)
 
 private fun Intent.bankStatementUri(): Uri? = when (action) {
@@ -392,64 +384,88 @@ private fun KontoKlarApp() {
         }
     }
     val matches = remember(bankTransactions, invoices, expenses, expensePayments) { BankMatches.find(bankTransactions, invoices, expenses, expensePayments) }
+    val shareBookkeeping: () -> Unit = {
+        runCatching { shareBookkeepingCsv(context, invoices, expenses, bankTransactions, invoicePayments, expensePayments, projects, timeEntries) }
+            .onFailure { toast = it.message ?: "Export konnte nicht erstellt werden." }
+    }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(toast) { toast?.let { snackbar.showSnackbar(it); toast = null } }
 
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val isCurrent = { item: Page -> page == item || (page == Page.Banking && item == Page.More) }
     Scaffold(
         containerColor = Canvas,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
+            if (!wide) NavigationBar(containerColor = Paper, tonalElevation = 0.dp) {
                 Page.entries.filterNot { it == Page.Banking }.forEach { item ->
                     NavigationBarItem(
-                        selected = page == item || (page == Page.Banking && item == Page.More),
-                        onClick = { page = item },
-                        icon = { Icon(navIcons[item] ?: Icons.Default.Home, contentDescription = navTitles[item] ?: "") },
-                        label = { Text(navTitles[item] ?: "", fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Forest, selectedTextColor = Forest, indicatorColor = Mint, unselectedIconColor = Muted)
+                        selected = isCurrent(item), onClick = { page = item },
+                        icon = { Icon(navIcons.getValue(item), null) },
+                        label = { Text(navTitles.getValue(item), fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Forest, selectedTextColor = Forest, indicatorColor = Mint, unselectedIconColor = Muted, unselectedTextColor = Muted)
                     )
                 }
             }
         },
         floatingActionButton = {
             if (page == Page.Home || page == Page.Invoices || page == Page.Expenses) {
-                FloatingActionButton(onClick = { dialog = when (page) { Page.Expenses -> "Beleg erfassen"; else -> "Neue Rechnung" } }, containerColor = Forest, contentColor = Color.White) {
+                FloatingActionButton(onClick = { dialog = when (page) { Page.Expenses -> "Beleg erfassen"; else -> "Neue Rechnung" } }, containerColor = Forest, contentColor = OnForest) {
                     Icon(Icons.Default.Add, contentDescription = "Hinzufügen")
                 }
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Row(Modifier.fillMaxSize().padding(padding), horizontalArrangement = Arrangement.Center) {
+        if (wide) NavigationRail(containerColor = Canvas) {
+            Page.entries.filterNot { it == Page.Banking }.forEach { item ->
+                NavigationRailItem(
+                    selected = isCurrent(item), onClick = { page = item },
+                    icon = { Icon(navIcons.getValue(item), null) }, label = { Text(navTitles.getValue(item), fontSize = 12.sp) },
+                    colors = NavigationRailItemDefaults.colors(selectedIconColor = Forest, selectedTextColor = Forest, indicatorColor = Mint, unselectedIconColor = Muted, unselectedTextColor = Muted)
+                )
+            }
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             Header(navTitles[page] ?: "", profile, onOpenProfile = { dialog = "Unternehmensprofil" })
             when (page) {
-                Page.Home -> Dashboard(
-                    invoices, expenses, bankTransactions, bankAccounts, bankSecurities,
-                    recurringPlans, recurringExpensePlans,
-                    onNavigate = { page = it },
+                Page.Home -> OverviewScreen(
+                    data, matches,
+                    onWriteInvoice = { dialog = "Neue Rechnung" },
+                    onOpen = { target ->
+                        when (target) {
+                            TodoTarget.Banking -> page = Page.Banking
+                            TodoTarget.Invoices -> page = Page.Invoices
+                            TodoTarget.Expenses -> page = Page.Expenses
+                            TodoTarget.Taxes -> page = Page.Taxes
+                            TodoTarget.RecurringInvoices -> recurringInvoicesOpen = true
+                            TodoTarget.RecurringExpenses -> recurringExpensesOpen = true
+                        }
+                    },
                     onSelectInvoice = { selectedInvoice = it },
-                    onSelectExpense = { selectedExpense = it },
-                    onOpenRecurringInvoices = { recurringInvoicesOpen = true },
-                    onOpenRecurringExpenses = { recurringExpensesOpen = true }
+                    onSelectExpense = { selectedExpense = it }
                 )
-                Page.Invoices -> InvoiceScreen(invoices, onAction = { dialog = it }, onSelect = { selectedInvoice = it })
-                Page.Expenses -> ExpenseScreen(expenses, onAction = { action ->
-                    if (action == "E-Rechnung empfangen") incomingInvoiceLauncher.launch(arrayOf("*/*")) else dialog = action
-                }, onSelect = { selectedExpense = it })
-                Page.Taxes -> TaxScreen(invoices = invoices, invoicePayments = invoicePayments, expenses = expenses, expensePayments = expensePayments, deadlines = taxDeadlines, onSaveDeadlines = { updated ->
-                    taxDeadlines = updated
-                    store.saveTaxDeadlines(updated)
-                    if (updated.any { !it.completed } && Build.VERSION.SDK_INT >= 33 &&
-                        androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                    ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    toast = "Fristenliste aktualisiert"
-                }, onAction = { action ->
-                    when (action) {
-                        "Steuerberater teilen" -> runCatching { shareBookkeepingCsv(context, invoices, expenses, bankTransactions, invoicePayments, expensePayments, projects, timeEntries) }
-                            .onFailure { toast = it.message ?: "Export konnte nicht erstellt werden." }
-                        "Steuerprofil" -> dialog = "Unternehmensprofil"
-                        else -> dialog = action
-                    }
-                })
+                Page.Invoices -> InvoicesScreen(invoices, onSelect = { selectedInvoice = it })
+                Page.Expenses -> ExpensesScreen(
+                    expenses,
+                    onScan = { dialog = "Beleg scannen" },
+                    onImportInvoice = { incomingInvoiceLauncher.launch(arrayOf("*/*")) },
+                    onSelect = { selectedExpense = it }
+                )
+                Page.Taxes -> TaxScreen(
+                    data,
+                    onSaveDeadlines = { updated ->
+                        taxDeadlines = updated
+                        store.saveTaxDeadlines(updated)
+                        if (updated.any { !it.completed } && Build.VERSION.SDK_INT >= 33 &&
+                            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        toast = "Fristenliste aktualisiert"
+                    },
+                    onOpenProfile = { dialog = "Unternehmensprofil" },
+                    onShare = shareBookkeeping
+                )
                 Page.More -> MoreScreen(profile = profile, onAction = { action ->
                     if (action == "Einstellungen" || action == "Unternehmensprofil") dialog = "Unternehmensprofil"
                     else if (action == "Kontoauszüge & Abgleich") page = Page.Banking
@@ -462,131 +478,126 @@ private fun KontoKlarApp() {
                     else if (action == "Wiederkehrende Rechnungen") recurringInvoicesOpen = true
                     else if (action == "Wiederkehrende Ausgaben") recurringExpensesOpen = true
                     else if (action == "Dokumente") documentsOpen = true
-                    else if (action == "Mit Buchhalter teilen") runCatching { shareBookkeepingCsv(context, invoices, expenses, bankTransactions, invoicePayments, expensePayments, projects, timeEntries) }
-                        .onFailure { toast = it.message ?: "Export konnte nicht erstellt werden." }
+                    else if (action == "Mit Buchhalter teilen") shareBookkeeping()
                     else toast = "$action – wird eingerichtet"
                 })
-                    Page.Banking -> BankingScreen(
+                Page.Banking -> BankingScreen(
                     transactions = bankTransactions,
                     accounts = bankAccounts,
                     securities = bankSecurities,
                     invoices = invoices,
                     expenses = expenses,
                     matches = matches,
-                    bankingConfigured = liveBanking.isConfigured,
-                    institutions = bankInstitutions,
-                    connections = liveBankConnections,
-                    bankingBusy = bankingBusy,
-                    bankingMessage = bankingMessage,
-                    onConnectBank = { institution, accountTypes ->
-                        scope.launch {
-                            bankingBusy = true
-                            try {
-                                val session = withContext(Dispatchers.IO) { liveBanking.connect(institution?.id, accountTypes) }
-                                awaitingInitialBankSnapshot = true
+                    live = if (!liveBanking.isConfigured) null else LiveBankingUi(
+                        institutions = bankInstitutions,
+                        connections = liveBankConnections,
+                        busy = bankingBusy,
+                        message = bankingMessage,
+                        onConnect = { institution, accountTypes ->
+                            scope.launch {
+                                bankingBusy = true
                                 try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.authorizationUrl)))
+                                    val session = withContext(Dispatchers.IO) { liveBanking.connect(institution?.id, accountTypes) }
+                                    awaitingInitialBankSnapshot = true
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.authorizationUrl)))
+                                    } catch (error: Exception) {
+                                        awaitingInitialBankSnapshot = false
+                                        throw error
+                                    }
+                                    bankingMessage = if (institution == null) {
+                                        "Bankauswahl geöffnet. Wähle deine Bank im sicheren Freigabeformular und kehre danach hierher zurück – KontoKlar prüft die Verbindung automatisch."
+                                    } else {
+                                        "Freigabe bei ${institution.name} geöffnet. Kehre danach hierher zurück – KontoKlar prüft die Verbindung automatisch."
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (error: Exception) {
-                                    awaitingInitialBankSnapshot = false
-                                    throw error
+                                    bankingMessage = error.message ?: "Bankverbindung konnte nicht gestartet werden."
+                                } finally {
+                                    bankingBusy = false
                                 }
-                                bankingMessage = if (institution == null) {
-                                    "Bankauswahl geöffnet. Wähle deine Bank im sicheren Freigabeformular und kehre danach hierher zurück – KontoKlar prüft die Verbindung automatisch."
-                                } else {
-                                    "Freigabe bei ${institution.name} geöffnet. Kehre danach hierher zurück – KontoKlar prüft die Verbindung automatisch."
+                            }
+                        },
+                        onRefresh = {
+                            scope.launch {
+                                bankingBusy = true
+                                try {
+                                    if (awaitingInitialBankSnapshot) refreshBankConnectionsUntilReady()
+                                    else {
+                                        refreshBankConnections()
+                                        bankingMessage = "Bankverbindungen aktualisiert."
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    bankingMessage = error.message ?: "Verbindungen konnten nicht aktualisiert werden."
+                                } finally {
+                                    bankingBusy = false
                                 }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                bankingMessage = error.message ?: "Bankverbindung konnte nicht gestartet werden."
-                            } finally {
+                            }
+                        },
+                        onSync = { connection ->
+                            scope.launch {
+                                bankingBusy = true
+                                runCatching { withContext(Dispatchers.IO) { liveBanking.sync(connection) } }
+                                    .onSuccess { result ->
+                                        if (result.authorizationUrl != null) {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.authorizationUrl)))
+                                            bankingMessage = "Bitte bestätige die Aktualisierung bei ${connection.bankName} und kehre anschließend zurück."
+                                            bankingBusy = false
+                                            return@launch
+                                        }
+                                        val snapshot = result.snapshot
+                                        if (snapshot == null) {
+                                            bankingMessage = if (result.status == "WEB_FORM_REQUIRED") "Bitte schließe die bereits geöffnete Bankfreigabe ab." else "Bankaktualisierung läuft. Tippe gleich noch einmal auf Sync."
+                                            bankingBusy = false
+                                            return@launch
+                                        }
+                                        val freshCount = persistBankSnapshot(snapshot)
+                                        bankingMessage = "${freshCount} neue Umsätze von ${connection.bankName} geladen."
+                                    }
+                                    .onFailure { bankingMessage = it.message ?: "Bankumsätze konnten nicht synchronisiert werden." }
                                 bankingBusy = false
                             }
-                        }
-                    },
-                    onRefreshConnections = {
-                        scope.launch {
-                            bankingBusy = true
-                            try {
-                                if (awaitingInitialBankSnapshot) refreshBankConnectionsUntilReady()
-                                else {
-                                    refreshBankConnections()
-                                    bankingMessage = "Bankverbindungen aktualisiert."
-                                }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                bankingMessage = error.message ?: "Verbindungen konnten nicht aktualisiert werden."
-                            } finally {
+                        },
+                        onDelete = { connection ->
+                            scope.launch {
+                                bankingBusy = true
+                                runCatching { withContext(Dispatchers.IO) { liveBanking.delete(connection.id) } }
+                                    .onSuccess {
+                                        liveBankConnections = liveBankConnections.filterNot { it.id == connection.id }
+                                        bankAccounts = bankAccounts.filterNot { it.connectionId == connection.id }
+                                        bankSecurities = bankSecurities.filterNot { it.connectionId == connection.id }
+                                        store.saveBankAccounts(bankAccounts)
+                                        store.saveBankSecurities(bankSecurities)
+                                        bankingMessage = "Verbindung zu ${connection.bankName} getrennt. Bereits importierte Buchungen bleiben lokal erhalten."
+                                    }
+                                    .onFailure { bankingMessage = it.message ?: "Bankverbindung konnte nicht getrennt werden." }
                                 bankingBusy = false
                             }
-                        }
-                    },
-                    onSyncConnection = { connection ->
-                        scope.launch {
-                            bankingBusy = true
-                            runCatching { withContext(Dispatchers.IO) { liveBanking.sync(connection) } }
-                                .onSuccess { result ->
-                                    if (result.authorizationUrl != null) {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.authorizationUrl)))
-                                        bankingMessage = "Bitte bestätige die Aktualisierung bei ${connection.bankName} und kehre anschließend zurück."
-                                        bankingBusy = false
-                                        return@launch
-                                    }
-                                    val snapshot = result.snapshot
-                                    if (snapshot == null) {
-                                        bankingMessage = if (result.status == "WEB_FORM_REQUIRED") "Bitte schließe die bereits geöffnete Bankfreigabe ab." else "Bankaktualisierung läuft. Tippe gleich noch einmal auf Sync."
-                                        bankingBusy = false
-                                        return@launch
-                                    }
-                                    val freshCount = persistBankSnapshot(snapshot)
-                                    bankingMessage = "${freshCount} neue Umsätze von ${connection.bankName} geladen."
-                                }
-                                .onFailure { bankingMessage = it.message ?: "Bankumsätze konnten nicht synchronisiert werden." }
-                            bankingBusy = false
-                        }
-                    },
-                    onDeleteConnection = { connection ->
-                        scope.launch {
-                            bankingBusy = true
-                            runCatching { withContext(Dispatchers.IO) { liveBanking.delete(connection.id) } }
-                                .onSuccess {
-                                    liveBankConnections = liveBankConnections.filterNot { it.id == connection.id }
-                                    bankAccounts = bankAccounts.filterNot { it.connectionId == connection.id }
-                                    bankSecurities = bankSecurities.filterNot { it.connectionId == connection.id }
+                        },
+                        onDeleteProfile = {
+                            scope.launch {
+                                bankingBusy = true
+                                runCatching {
+                                    withContext(Dispatchers.IO) { liveBanking.deleteProviderProfile() }
+                                }.onSuccess {
+                                    liveBankConnections = emptyList()
+                                    bankAccounts = bankAccounts.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
+                                    bankSecurities = bankSecurities.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
                                     store.saveBankAccounts(bankAccounts)
                                     store.saveBankSecurities(bankSecurities)
-                                    bankingMessage = "Verbindung zu ${connection.bankName} getrennt. Bereits importierte Buchungen bleiben lokal erhalten."
-                                }
-                                .onFailure { bankingMessage = it.message ?: "Bankverbindung konnte nicht getrennt werden." }
-                            bankingBusy = false
+                                    bankingMessage = "Anbieterprofil und Bankfreigaben gelöscht. Lokal importierte Umsätze bleiben erhalten."
+                                }.onFailure { bankingMessage = it.message ?: "Bankprofil konnte nicht gelöscht werden." }
+                                bankingBusy = false
+                            }
                         }
-                    },
-                    onDeleteBankProfile = {
-                        scope.launch {
-                            bankingBusy = true
-                            runCatching {
-                                withContext(Dispatchers.IO) { liveBanking.deleteProviderProfile() }
-                            }.onSuccess {
-                                liveBankConnections = emptyList()
-                                bankAccounts = bankAccounts.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
-                                bankSecurities = bankSecurities.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
-                                store.saveBankAccounts(bankAccounts)
-                                store.saveBankSecurities(bankSecurities)
-                                bankingMessage = "Anbieterprofil und Bankfreigaben gelöscht. Lokal importierte Umsätze bleiben erhalten."
-                            }.onFailure { bankingMessage = it.message ?: "Bankprofil konnte nicht gelöscht werden." }
-                            bankingBusy = false
-                        }
-                    },
+                    ),
                     onImportStatement = { bankStatementImportLauncher.launch(arrayOf("application/pdf", "application/xml", "text/xml", "application/camt.053+xml", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "*/*")) },
-                    onOpenCommunityUrl = { url ->
+                    onOpenUrl = { url ->
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                            .onFailure { toast = "Die Anleitung konnte nicht geöffnet werden." }
-                    },
-                    onOpenComdirectApi = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.comdirect.de/cms/kontakt-zugaenge-api.html")))
-                        }.onFailure { toast = "Die comdirect-API-Seite konnte nicht geöffnet werden." }
+                            .onFailure { toast = "Die Seite konnte nicht geöffnet werden." }
                     },
                     onMatchInvoice = { transaction, invoice ->
                         if (transaction.amountCents > 0 && transaction.amountCents <= invoiceOutstandingCents(invoice) && invoice.status != "Entwurf") {
@@ -627,6 +638,8 @@ private fun KontoKlarApp() {
                     }
                 )
             }
+        }
+        }
         }
         if (dialog != null) ActionDialog(
             title = dialog!!,
@@ -1152,359 +1165,6 @@ private fun Header(title: String, profile: BusinessProfile, onOpenProfile: () ->
 }
 
 @Composable
-private fun Dashboard(
-    invoices: List<Invoice>,
-    expenses: List<Expense>,
-    bankTransactions: List<BankTransaction>,
-    bankAccounts: List<BankAccountSummary>,
-    bankSecurities: List<BankSecurityPosition>,
-    recurringPlans: List<RecurringInvoicePlan>,
-    recurringExpensePlans: List<RecurringExpensePlan>,
-    onNavigate: (Page) -> Unit,
-    onSelectInvoice: (Invoice) -> Unit,
-    onSelectExpense: (Expense) -> Unit,
-    onOpenRecurringInvoices: () -> Unit,
-    onOpenRecurringExpenses: () -> Unit
-) {
-    var selectedYear by remember { mutableIntStateOf(LocalDate.now().year) }
-    val report = remember(selectedYear, invoices, expenses) { taxYearReport(selectedYear, invoices, expenses) }
-    val monthlyTotals = remember(selectedYear, invoices, expenses) { financialYearTrend(selectedYear, invoices, expenses) }
-    val peakMonthCents = monthlyTotals.maxOfOrNull { maxOf(it.issuedInvoiceCents, it.expenseCents) } ?: 0L
-    val invoiceTotal = report.issuedInvoiceCents
-    val expenseTotal = report.expenseCents
-    LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Dein Überblick", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = { selectedYear-- }) { Icon(Icons.Default.ChevronLeft, "Vorjahr", tint = Forest) }
-                Text("$selectedYear", color = Ink, fontWeight = FontWeight.Bold)
-                IconButton(onClick = { if (selectedYear < LocalDate.now().year) selectedYear++ }, enabled = selectedYear < LocalDate.now().year) { Icon(Icons.Default.ChevronRight, "Folgejahr", tint = Forest) }
-            }
-        }
-        item {
-            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Forest)) {
-                Column(Modifier.fillMaxWidth().padding(22.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("GESTELLTE RECHNUNGEN · $selectedYear", color = Color.White.copy(alpha = .76f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Icon(Icons.Default.ReceiptLong, null, tint = Color.White.copy(alpha = .8f), modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(formatEuro(invoiceTotal), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Text("Bruttosumme ausgestellter Rechnungen · Entwürfe ausgenommen", color = Color.White.copy(alpha = .78f), fontSize = 12.sp)
-                    Spacer(Modifier.height(20.dp))
-                    HorizontalDivider(color = Color.White.copy(alpha = .2f))
-                    Spacer(Modifier.height(15.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Balance("Bankumsätze", "${bankTransactions.size} importiert")
-                        Balance("Ausgaben · $selectedYear", formatEuro(expenseTotal))
-                    }
-                }
-            }
-        }
-        val openInvoices = invoices.filter { it.status != "Entwurf" && invoiceOutstandingCents(it) > 0 }
-        if (openInvoices.isNotEmpty()) item { SectionTitle("Als Nächstes", "") }
-        if (openInvoices.isNotEmpty()) item { TaskRow("Offene Rechnungen", "Unbezahlte Restbeträge", formatEuro(openInvoices.sumOf(::invoiceOutstandingCents)), Icons.Default.Schedule, onClick = { onNavigate(Page.Invoices) }) }
-        val today = LocalDate.now()
-        val dueInvoicePlans = recurringPlans.filter { it.active && runCatching { !LocalDate.parse(it.nextRunDate).isAfter(today) }.getOrDefault(false) }
-        val dueExpensePlans = recurringExpensePlans.filter { it.active && runCatching { !LocalDate.parse(it.nextRunDate).isAfter(today) }.getOrDefault(false) }
-        if (dueInvoicePlans.isNotEmpty() || dueExpensePlans.isNotEmpty()) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7E8)), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Fällige Vorlagen", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("Prüfe die folgenden wiederkehrenden Vorgänge und bestätige sie als neuen Entwurf bzw. Ausgabe.", color = Muted, fontSize = 11.sp)
-                    dueInvoicePlans.forEach { plan ->
-                        TaskRow("Rechnung für ${plan.customer}", "Wiederkehrende Rechnung · ${formatDate(plan.nextRunDate)}", formatEuro(plan.amountCents), Icons.Default.Repeat, onOpenRecurringInvoices)
-                    }
-                    dueExpensePlans.forEach { plan ->
-                        TaskRow("Ausgabe: ${plan.merchant}", "Wiederkehrende Ausgabe · ${formatDate(plan.nextRunDate)}", formatEuro(plan.amountCents), Icons.Default.Repeat, onOpenRecurringExpenses)
-                    }
-                }
-            }
-        }
-        val recent = (invoices.map { invoice ->
-            Triple(invoice.date, Entry(invoice.customer, "Rechnung · ${invoice.status} · ${formatDate(invoice.date)}", formatEuro(invoice.amountCents), Icons.Default.Description, Mint)) { onSelectInvoice(invoice) }
-        } + expenses.map { expense ->
-            Triple(expense.date, Entry(expense.merchant, "${expense.category} · ${formatDate(expense.date)}", "−${formatEuro(expense.amountCents)}", Icons.Default.Receipt, Color(0xFFFFF1E5))) { onSelectExpense(expense) }
-        }).sortedByDescending { it.first }.take(4)
-        if (recent.isNotEmpty()) item { SectionTitle("Letzte Aktivitäten", "") }
-        items(recent) { (_, entry, open) -> EntryRow(entry, onClick = open) }
-        if (bankAccounts.isNotEmpty() || bankSecurities.isNotEmpty()) item {
-            val euroTotals = euroBankTotals(bankAccounts, bankSecurities)
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Vermögen", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onNavigate(Page.Banking) }) { Text("Details", color = Forest) }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MetricCard("Konten", formatEuro(euroTotals.accountBalanceMinor), "${bankAccounts.size} verbunden", Icons.Default.AccountBalanceWallet, Modifier.weight(1f))
-                        MetricCard("Depot", formatEuro(euroTotals.portfolioValueMinor), "${bankSecurities.size} Positionen", Icons.Default.ShowChart, Modifier.weight(1f))
-                    }
-                    Text("Nur EUR-Werte aus dem letzten Import/Abruf; keine Rendite- oder Steuerberechnung.", color = Muted, fontSize = 10.sp)
-                }
-            }
-        }
-        if (peakMonthCents > 0L) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("Monatsverlauf", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("■ Rechnungen", color = Forest, fontSize = 11.sp)
-                        Text("■ Ausgaben", color = Color(0xFFBC6A33), fontSize = 11.sp)
-                    }
-                    monthlyTotals.forEachIndexed { index, total ->
-                        if (total.issuedInvoiceCents == 0L && total.expenseCents == 0L) return@forEachIndexed
-                        val invoiceFraction = (total.issuedInvoiceCents.toFloat() / peakMonthCents).coerceIn(0f, 1f)
-                        val expenseFraction = (total.expenseCents.toFloat() / peakMonthCents).coerceIn(0f, 1f)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text(listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")[index], color = Muted, fontSize = 11.sp, modifier = Modifier.width(28.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Box(Modifier.fillMaxWidth().height(5.dp).background(Mint, RoundedCornerShape(4.dp))) {
-                                    if (invoiceFraction > 0f) Box(Modifier.fillMaxWidth(invoiceFraction).fillMaxHeight().background(Forest, RoundedCornerShape(4.dp)))
-                                }
-                                Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFFFFF1E5), RoundedCornerShape(4.dp))) {
-                                    if (expenseFraction > 0f) Box(Modifier.fillMaxWidth(expenseFraction).fillMaxHeight().background(Color(0xFFBC6A33), RoundedCornerShape(4.dp)))
-                                }
-                            }
-                            Column(Modifier.width(68.dp)) {
-                                Text(formatEuro(total.issuedInvoiceCents), color = Forest, fontSize = 9.sp, maxLines = 1)
-                                Text(formatEuro(total.expenseCents), color = Color(0xFFBC6A33), fontSize = 9.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                    Text("Bruttobeträge nach Rechnungs- und Belegdatum, offene Rechnungen inbegriffen. Monate ohne Buchungen sind ausgeblendet.", color = Muted, fontSize = 11.sp)
-                }
-            }
-        }
-        if (invoices.isEmpty() && expenses.isEmpty()) item { EmptyState("Dein Arbeitsbereich ist bereit", "Lege eine Rechnung oder Ausgabe an. Deine Daten bleiben auf diesem Gerät.") }
-    }
-}
-
-@Composable
-private fun InvoiceScreen(invoices: List<Invoice>, onAction: (String) -> Unit, onSelect: (Invoice) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val normalizedQuery = query.trim().lowercase()
-    val visibleInvoices = invoices.filter { invoice ->
-        normalizedQuery.isBlank() || listOf(invoice.number, invoice.customer, invoice.description, invoice.status, invoice.date, invoice.dueDate)
-            .any { it.lowercase().contains(normalizedQuery) }
-    }
-    LazyColumn(contentPadding = PaddingValues(18.dp, 14.dp, 18.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val openInvoices = invoices.filter { it.status != "Entwurf" && invoiceOutstandingCents(it) > 0 }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { MetricCard("Offen", formatEuro(openInvoices.sumOf(::invoiceOutstandingCents)), if (openInvoices.size == 1) "1 Rechnung" else "${openInvoices.size} Rechnungen", Icons.Default.Schedule, Modifier.weight(1f)); MetricCard("Gesamt", formatEuro(invoices.sumOf { it.amountCents }), if (invoices.size == 1) "1 Rechnung" else "${invoices.size} Rechnungen", Icons.Default.ShowChart, Modifier.weight(1f)) } }
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = { if (query.isNotBlank()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, "Suche löschen") } },
-                label = { Text("Rechnungen durchsuchen") },
-                placeholder = { Text("Kunde, Nummer, Status oder Datum") }
-            )
-        }
-        item { SectionTitle("Alle Rechnungen", "") }
-        if (invoices.isEmpty()) item { EmptyState("Noch keine Rechnungen", "Tippe auf +, um deinen ersten Entwurf anzulegen.") }
-        if (invoices.isNotEmpty() && visibleInvoices.isEmpty()) item { EmptyState("Keine Treffer", "Ändere den Suchbegriff oder lösche die Suche.") }
-        items(visibleInvoices, key = { it.id }) { invoice ->
-            val icon = if (invoiceOutstandingCents(invoice) == 0L && invoice.status != "Entwurf") Icons.Default.CheckCircle else Icons.Default.Description
-            EntryRow(Entry(invoice.customer, "${invoice.number} · ${invoice.status} · fällig ${formatDate(invoice.dueDate)}", formatEuro(if (invoice.status == "Entwurf") invoice.amountCents else invoiceOutstandingCents(invoice)), icon, if (icon == Icons.Default.CheckCircle) Mint else Color(0xFFE6F2EB)), onClick = { onSelect(invoice) })
-        }
-    }
-}
-
-@Composable
-private fun ExpenseScreen(expenses: List<Expense>, onAction: (String) -> Unit, onSelect: (Expense) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val normalizedQuery = query.trim().lowercase()
-    val visibleExpenses = expenses.filter { expense ->
-        normalizedQuery.isBlank() || listOf(expense.merchant, expense.category, expense.note, expense.date)
-            .any { it.lowercase().contains(normalizedQuery) }
-    }
-    LazyColumn(contentPadding = PaddingValues(18.dp, 14.dp, 18.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Card(colors = CardDefaults.cardColors(containerColor = Mint), shape = RoundedCornerShape(20.dp)) { Row(Modifier.fillMaxWidth().clickable { onAction("Beleg scannen") }.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.DocumentScanner, null, tint = Forest, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(14.dp)); Column { Text("Beleg scannen", color = Ink, fontWeight = FontWeight.Bold); Text("Foto aufnehmen oder Datei auswählen", color = Muted, fontSize = 12.sp) }; Spacer(Modifier.weight(1f)); Icon(Icons.Default.ChevronRight, null, tint = Forest) } } }
-        item { OutlinedButton(onClick = { onAction("E-Rechnung empfangen") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.Inbox, null); Spacer(Modifier.width(8.dp)); Text("E-Rechnung importieren") } }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { MetricCard("Ausgaben", formatEuro(expenses.sumOf { it.amountCents }), "${expenses.size} erfasst", Icons.Default.Payments, Modifier.weight(1f)); MetricCard("Beleg fehlt", "${expenses.count { it.receiptUri.isNullOrBlank() }}", "Ausgaben", Icons.Default.ErrorOutline, Modifier.weight(1f)) } }
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = { if (query.isNotBlank()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, "Suche löschen") } },
-                label = { Text("Ausgaben durchsuchen") },
-                placeholder = { Text("Händler, Kategorie, Notiz oder Datum") }
-            )
-        }
-        item { SectionTitle("Alle Ausgaben", "") }
-        if (expenses.isEmpty()) item { EmptyState("Noch keine Ausgaben", "Erfasse einen Beleg oder füge eine Ausgabe hinzu.") }
-        if (expenses.isNotEmpty() && visibleExpenses.isEmpty()) item { EmptyState("Keine Treffer", "Ändere den Suchbegriff oder lösche die Suche.") }
-        items(visibleExpenses, key = { it.id }) { expense -> EntryRow(Entry(expense.merchant, "${expense.category} · ${formatDate(expense.date)}${expense.inputVatCents?.let { " · USt ${formatEuro(it)}" }.orEmpty()}${if (expense.receiptUri != null) " · Beleg angehängt" else " · Beleg fehlt"}", "−${formatEuro(expense.amountCents)}", Icons.Default.Receipt, Color(0xFFFFF1E5)), onClick = { onSelect(expense) }) }
-    }
-}
-
-@Composable
-private fun TaxScreen(
-    invoices: List<Invoice>, invoicePayments: List<InvoicePayment>, expenses: List<Expense>, expensePayments: List<ExpensePayment>,
-    deadlines: List<TaxDeadline>, onSaveDeadlines: (List<TaxDeadline>) -> Unit, onAction: (String) -> Unit
-) {
-    var selectedYear by remember { mutableIntStateOf(LocalDate.now().year) }
-    var deadlineDialog by remember { mutableStateOf(false) }
-    var deadlineTitle by remember { mutableStateOf("") }
-    var deadlineDate by remember { mutableStateOf(LocalDate.now().plusMonths(1).toString()) }
-    var deadlineNote by remember { mutableStateOf("") }
-    var deadlineError by remember { mutableStateOf<String?>(null) }
-    val report = remember(selectedYear, invoices, expenses) { taxYearReport(selectedYear, invoices, expenses) }
-    val cashTotals = remember(selectedYear, invoicePayments, expensePayments) { recordedCashYearTotals(selectedYear, invoicePayments, expensePayments) }
-    val cashExpensesByCategory = remember(selectedYear, expenses, expensePayments) { cashExpenseYearByCategory(selectedYear, expenses, expensePayments) }
-    val legacyInvoicePaymentsWithoutDateCents = invoices.filter { it.status != "Entwurf" }.sumOf { invoice ->
-        (invoice.paidCents - invoicePayments.filter { it.invoiceId == invoice.id }.sumOf(InvoicePayment::amountCents)).coerceAtLeast(0L)
-    }
-    val expensesWithoutPaymentEventCount = expenses.count { expense ->
-        runCatching { LocalDate.parse(expense.date).year == selectedYear }.getOrDefault(false) && expensePaidCents(expense, expensePayments) == 0L
-    }
-    LazyColumn(contentPadding = PaddingValues(18.dp, 14.dp, 18.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Forest), shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("JAHRESÜBERSICHT", color = Color.White.copy(alpha = .75f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text("${report.year}", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(onClick = { selectedYear-- }) { Icon(Icons.Default.ChevronLeft, "Vorjahr", tint = Color.White) }
-                        IconButton(onClick = { if (selectedYear < LocalDate.now().year) selectedYear++ }, enabled = selectedYear < LocalDate.now().year) { Icon(Icons.Default.ChevronRight, "Folgejahr", tint = Color.White) }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text("Gestellte Rechnungen · ${report.issuedInvoiceCount}", color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
-                    Text(formatEuro(report.issuedInvoiceCents), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    Text("Abzüglich erfasster Ausgaben: ${formatEuro(report.expenseCents)}", color = Color.White.copy(alpha = .9f), fontSize = 13.sp)
-                    Text("Differenz der erfassten Bruttobeträge: ${formatEuro(report.recordedDifferenceCents)}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(8.dp))
-                    Text("USt. laut Rechnungen mit gespeichertem Satz: ${formatEuro(report.documentedOutputVatCents)}", color = Color.White, fontSize = 13.sp)
-                    Text("Netto-Rechnungsbetrag mit gespeichertem Satz: ${formatEuro(report.netInvoiceCentsWithVatSnapshot)}", color = Color.White.copy(alpha = .9f), fontSize = 12.sp)
-                    Text("Ohne gespeicherten Rechnungssatz: ${report.invoicesWithoutVatRateCount} Rechnungen", color = Color.White.copy(alpha = .9f), fontSize = 12.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Ausgewiesene Vorsteuer laut Belegen: ${formatEuro(report.documentedInputVatCents)}", color = Color.White, fontSize = 13.sp)
-                    Text("Nettoausgaben (nur Belege mit Steueraufschlüsselung): ${formatEuro(report.netExpenseCentsWithVatBreakdown)}", color = Color.White.copy(alpha = .9f), fontSize = 12.sp)
-                    Text("Ohne erfasste USt.-Aufschlüsselung: ${report.expensesWithoutVatBreakdownCount} Ausgaben", color = Color.White.copy(alpha = .9f), fontSize = 12.sp)
-                    Spacer(Modifier.height(12.dp))
-                    Text("Nur eine Übersicht der manuell erfassten Beträge, keine Umsatzsteuer-Voranmeldung oder Steuerberechnung. Prüfe Vorsteuerabzug, Zahlungszeitpunkt, Abschreibungen und weitere Regeln fachlich.", color = Color.White.copy(alpha = .82f), fontSize = 11.sp)
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("Ausgaben nach eigener Kategorie", fontWeight = FontWeight.Bold, color = Ink, fontSize = 17.sp)
-                    Text("Gruppierung nach den Kategorien, die du beim Erfassen gewählt hast – keine steuerliche Zuordnung.", color = Muted, fontSize = 11.sp)
-                    if (report.expenseByCategory.isEmpty()) Text("Für ${report.year} sind keine Ausgaben erfasst.", color = Muted, fontSize = 12.sp)
-                    report.expenseByCategory.forEach { total ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(total.category, color = Ink, modifier = Modifier.weight(1f))
-                            Text("${total.count} · ${formatEuro(total.amountCents)}", color = Ink, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Erfasste Zahlungsdaten · ${report.year}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Zahlungseingänge nach tatsächlichem Erfassungsdatum: ${formatEuro(cashTotals.paymentReceiptsCents)} · ${cashTotals.receiptCount} Zahlung(en)", color = Ink, fontSize = 12.sp)
-                    Text("Auszahlungen nach erfasstem Zahlungsdatum: ${formatEuro(cashTotals.expensePaymentsCents)} · ${cashTotals.expensePaymentCount} Zahlung(en)", color = Ink, fontSize = 12.sp)
-                    if (cashExpensesByCategory.isNotEmpty()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text("Auszahlungen nach eigener Kategorie (Zahlungsjahr)", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        cashExpensesByCategory.forEach { total ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(total.category, color = Muted, modifier = Modifier.weight(1f), fontSize = 12.sp)
-                                Text("${total.paymentCount} · ${formatEuro(total.paidCents)}", color = Ink, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                    if (legacyInvoicePaymentsWithoutDateCents > 0) Text("Altbestand ohne Zahlungsdatum (alle Jahre): ${formatEuro(legacyInvoicePaymentsWithoutDateCents)} Zahlungseingang(e)", color = Muted, fontSize = 11.sp)
-                    if (expensesWithoutPaymentEventCount > 0) Text("${expensesWithoutPaymentEventCount} Ausgabe(n) aus ${report.year} ohne erfasste Auszahlung (offen oder nicht dokumentiert)", color = Muted, fontSize = 11.sp)
-                    Text("Nur dokumentierte Zahlungsereignisse, gruppiert nach eigener Kategorie – keine steuerliche Zuordnung, EÜR oder Steuerberechnung. Nicht eingetragene Zahlungen, Anlagen/AfA, private Anteile, durchlaufende Posten und steuerliche Korrekturen fehlen.", color = Muted, fontSize = 11.sp)
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Prüfen", fontWeight = FontWeight.Bold, color = Ink, fontSize = 17.sp)
-                    Text("Offene Rechnungen: ${formatEuro(report.openInvoiceCents)}", color = Ink)
-                    Text("Überfällige Rechnungen: ${report.overdueInvoiceCount}", color = if (report.overdueInvoiceCount > 0) Color(0xFF9B3D24) else Muted)
-                    Text("Ausgaben ohne Beleg: ${report.missingReceiptCount}", color = if (report.missingReceiptCount > 0) Color(0xFF9B3D24) else Muted)
-                }
-            }
-        }
-        item { Text("Weitere Werkzeuge", fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp) }
-        item { TaskRow("Absender- und Steuerdaten", "Tätigkeit, Rechtsform, Adresse und Umsatzsteuer", "Profil öffnen", Icons.Default.Tune, onClick = { onAction("Steuerprofil") }) }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Eigene Steuertermine", fontWeight = FontWeight.Bold, color = Ink, fontSize = 17.sp)
-                    Text("Deine Fristen · Erinnerung am eingetragenen Fälligkeitstag um 09:00", color = Muted, fontSize = 11.sp)
-                }
-                IconButton(onClick = { deadlineTitle = ""; deadlineDate = LocalDate.now().plusMonths(1).toString(); deadlineNote = ""; deadlineError = null; deadlineDialog = true }) {
-                    Icon(Icons.Default.Add, "Steuertermin hinzufügen", tint = Forest)
-                }
-            }
-        }
-        if (deadlines.isEmpty()) item { EmptyState("Noch keine Termine", "Trage selbst eine Frist und das von dir geprüfte Fälligkeitsdatum ein.") }
-        items(deadlines.sortedWith(compareBy<TaxDeadline> { it.completed }.thenBy { it.dueDate }), key = TaxDeadline::id) { deadline ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(deadline.title, color = Ink, fontWeight = FontWeight.SemiBold)
-                        Text("${formatDate(deadline.dueDate)} · ${taxDeadlineStatus(deadline)}", color = if (taxDeadlineStatus(deadline) == "Überfällig") Color(0xFF9B3D24) else Muted, fontSize = 12.sp)
-                        if (deadline.note.isNotBlank()) Text(deadline.note, color = Muted, fontSize = 11.sp)
-                    }
-                    if (!deadline.completed) IconButton(onClick = { onSaveDeadlines(deadlines.map { if (it.id == deadline.id) it.copy(completed = true) else it }) }) {
-                        Icon(Icons.Default.CheckCircleOutline, "Als erledigt markieren", tint = Forest)
-                    }
-                    IconButton(onClick = { onSaveDeadlines(deadlines.filterNot { it.id == deadline.id }) }) {
-                        Icon(Icons.Default.DeleteOutline, "Termin löschen", tint = Muted)
-                    }
-                }
-            }
-        }
-        item { OutlinedButton(onClick = { onAction("Steuerberater teilen") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Mit Steuerberater teilen") } }
-    }
-    if (deadlineDialog) AlertDialog(
-        onDismissRequest = { deadlineDialog = false },
-        title = { Text("Eigene Steuerfrist eintragen") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(deadlineTitle, { deadlineTitle = it; deadlineError = null }, label = { Text("Bezeichnung") }, singleLine = true)
-                DateField(deadlineDate, { deadlineDate = it; deadlineError = null }, "Fälligkeit", Modifier.fillMaxWidth())
-                OutlinedTextField(deadlineNote, { deadlineNote = it }, label = { Text("Notiz (optional)") }, minLines = 2)
-                Text("Bitte Frist und Datum eigenständig prüfen. KontoKlar leitet keine gesetzlichen Termine ab. Mit erlaubten Android-Mitteilungen gibt es am Fälligkeitstag um 09:00 eine Erinnerung.", color = Muted, fontSize = 11.sp)
-                deadlineError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                when {
-                    deadlineTitle.isBlank() -> deadlineError = "Bitte gib eine Bezeichnung ein."
-                    deadlineTitle.length > 120 || deadlineNote.length > 500 -> deadlineError = "Bezeichnung max. 120 und Notiz max. 500 Zeichen."
-                    runCatching { LocalDate.parse(deadlineDate) }.isFailure -> deadlineError = "Bitte gib ein gültiges Datum ein."
-                    else -> {
-                        onSaveDeadlines(deadlines + TaxDeadline(title = deadlineTitle.trim(), dueDate = deadlineDate, note = deadlineNote.trim()))
-                        deadlineDialog = false
-                    }
-                }
-            }) { Text("Termin speichern", color = Forest) }
-        },
-        dismissButton = { TextButton(onClick = { deadlineDialog = false }) { Text("Abbrechen") } }
-    )
-}
-
-@Composable
 private fun SupportDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
@@ -1533,7 +1193,7 @@ private fun SupportDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Color.White
+        containerColor = Paper
     )
 }
 
@@ -1570,9 +1230,9 @@ private fun MoreScreen(profile: BusinessProfile, onAction: (String) -> Unit) {
         return
     }
     LazyColumn(contentPadding = PaddingValues(18.dp, 14.dp, 18.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) { Column(Modifier.fillMaxWidth().padding(18.dp)) { Text(profile.businessName.ifBlank { profile.contactName }.ifBlank { "Unternehmensprofil" }, fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp); Text(listOf(profile.activity, profile.legalForm, profile.street, listOf(profile.postalCode, profile.city).filter(String::isNotBlank).joinToString(" ")).filter(String::isNotBlank).joinToString(" · ").ifBlank { if (profile.businessName.isBlank() && profile.contactName.isBlank()) "Noch nicht eingerichtet · Daten bleiben lokal" else "Lokale Unternehmensdaten" }, color = Muted, fontSize = 13.sp) } } }
+        item { Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(18.dp)) { Column(Modifier.fillMaxWidth().padding(18.dp)) { Text(profile.businessName.ifBlank { profile.contactName }.ifBlank { "Unternehmensprofil" }, fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp); Text(listOf(profile.activity, profile.legalForm, profile.street, listOf(profile.postalCode, profile.city).filter(String::isNotBlank).joinToString(" ")).filter(String::isNotBlank).joinToString(" · ").ifBlank { if (profile.businessName.isBlank() && profile.contactName.isBlank()) "Noch nicht eingerichtet · Daten bleiben lokal" else "Lokale Unternehmensdaten" }, color = Muted, fontSize = 13.sp) } } }
         item { AppUpdateCard() }
-        items(links) { (label, icon, action) -> Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).clickable { when (action) { "RELEASE_HISTORY" -> releaseHistoryOpen = true; "LICENSES" -> licensesOpen = true; else -> onAction(action) } }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = Forest); Spacer(Modifier.width(14.dp)); Text(label, color = Ink, modifier = Modifier.weight(1f)); Icon(Icons.Default.ChevronRight, null, tint = Muted) } }
+        items(links) { (label, icon, action) -> Row(Modifier.fillMaxWidth().background(Paper, RoundedCornerShape(14.dp)).clickable { when (action) { "RELEASE_HISTORY" -> releaseHistoryOpen = true; "LICENSES" -> licensesOpen = true; else -> onAction(action) } }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = Forest); Spacer(Modifier.width(14.dp)); Text(label, color = Ink, modifier = Modifier.weight(1f)); Icon(Icons.Default.ChevronRight, null, tint = Muted) } }
     }
 }
 
@@ -1597,14 +1257,14 @@ private fun ReleaseHistoryScreen(onClose: () -> Unit) {
             Text("Versionshinweise", color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = onClose) { Text("Schließen", color = Forest) }
         }
-        Text("Alle öffentlichen GitHub-Releases für KontoKlar werden hier lokal aus dem öffentlichen API geladen.", color = Muted, fontSize = 11.sp)
+        Text("Alle öffentlichen GitHub-Releases für KontoKlar werden hier lokal aus dem öffentlichen API geladen.", color = Muted, fontSize = 12.sp)
         when {
             loading -> Text("Lade Versionsverlauf …", color = Muted, fontSize = 12.sp)
             error != null -> Text(error!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             entries.isEmpty() -> Text("Bisher sind keine Releases verfügbar.", color = Muted, fontSize = 12.sp)
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(entries, key = { it.version + it.publishedAt }) { entry ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("v${entry.version}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
@@ -1615,7 +1275,7 @@ private fun ReleaseHistoryScreen(onClose: () -> Unit) {
                                     }) { Text("APK öffnen", color = Forest) }
                                 }
                             }
-                            if (entry.publishedAt.isNotBlank()) Text(formatDate(entry.publishedAt.take(10)), color = Muted, fontSize = 11.sp)
+                            if (entry.publishedAt.isNotBlank()) Text(formatDate(entry.publishedAt.take(10)), color = Muted, fontSize = 12.sp)
                             Text(entry.notes.ifBlank { "Keine Beschreibung vorhanden." }, color = Ink, fontSize = 13.sp)
                         }
                     }
@@ -1638,16 +1298,16 @@ private fun LicenseScreen(onClose: () -> Unit) {
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("KontoKlar", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("Apache License 2.0", color = Muted, fontSize = 12.sp)
-                        Text("Copyright 2026 KontoKlar", color = Muted, fontSize = 11.sp)
+                        Text("Copyright 2026 KontoKlar", color = Muted, fontSize = 12.sp)
                     }
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Jetpack Compose · AndroidX · Material 3", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("Apache License 2.0", color = Muted, fontSize = 12.sp)
@@ -1655,7 +1315,7 @@ private fun LicenseScreen(onClose: () -> Unit) {
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("PDFBox-Android (com.tom-roush)", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("Apache License 2.0", color = Muted, fontSize = 12.sp)
@@ -1663,7 +1323,7 @@ private fun LicenseScreen(onClose: () -> Unit) {
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("ML Kit Text Recognition (Google)", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("ML Kit Terms of Service", color = Muted, fontSize = 12.sp)
@@ -1671,7 +1331,7 @@ private fun LicenseScreen(onClose: () -> Unit) {
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("kXML 2 (org.kxml2)", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("MIT License / Public Domain", color = Muted, fontSize = 12.sp)
@@ -1679,7 +1339,7 @@ private fun LicenseScreen(onClose: () -> Unit) {
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("JUnit (Tests)", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("Eclipse Public License 1.0", color = Muted, fontSize = 12.sp)
@@ -1721,11 +1381,11 @@ private fun DataManagementDialog(
                 OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                     Icon(Icons.Default.DeleteForever, null); Spacer(Modifier.width(8.dp)); Text(actionDeleteAll)
                 }
-                Text("Eine Wiederherstellung ersetzt den aktuellen lokalen Datenbestand erst nach deiner Bestätigung.", color = Muted, fontSize = 11.sp)
+                Text("Eine Wiederherstellung ersetzt den aktuellen lokalen Datenbestand erst nach deiner Bestätigung.", color = Muted, fontSize = 12.sp)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(actionClose, color = Forest) } },
-        containerColor = Color.White
+        containerColor = Paper
     )
 }
 
@@ -1785,7 +1445,7 @@ private fun AppUpdateCard() {
     LaunchedEffect(Unit) {
         checkForUpdates()
     }
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.SystemUpdate, null, tint = Forest)
@@ -1804,7 +1464,7 @@ private fun AppUpdateCard() {
                     val latest = release!!
                     val hasUpdate = isNewerVersion(latest.version, BuildConfig.VERSION_NAME)
                     Text(if (hasUpdate) "Version ${latest.version} ist verfügbar." else "Du verwendest die aktuelle Version (${latest.version}).", color = if (hasUpdate) Forest else Muted, fontSize = 12.sp)
-                    if (latest.notes.isNotBlank()) Text(latest.notes, color = Muted, fontSize = 11.sp, maxLines = 5)
+                    if (latest.notes.isNotBlank()) Text(latest.notes, color = Muted, fontSize = 12.sp, maxLines = 5)
                     if (latest.notes.isNotBlank()) TextButton(onClick = { openNotesDialog = true }) { Text("Vollständige Notizen anzeigen", color = Forest, fontSize = 12.sp) }
                     if (latest.apkUrl.isNotBlank()) TextButton(onClick = {
                         val shareText = "KontoKlar v${latest.version} ist verfügbar. APK: ${latest.apkUrl}" + if (latest.notes.isNotBlank()) "\n\n${latest.notes}" else ""
@@ -1829,23 +1489,23 @@ private fun AppUpdateCard() {
                             colors = ButtonDefaults.buttonColors(containerColor = Forest),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            if (downloading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            if (downloading) CircularProgressIndicator(Modifier.size(18.dp), color = OnForest, strokeWidth = 2.dp)
                             Text(when {
                                 downloading -> "APK wird geprüft …"
                                 installerOpened -> "Im Android-Installer geöffnet"
                                 else -> "Update installieren"
                             })
                         }
-                        if (downloading) Text("APK wird geladen und auf Echtheit geprüft …", color = Muted, fontSize = 11.sp)
-                        if (installerOpened) Text("Bestätige die Installation im Android-Systemdialog.", color = Forest, fontSize = 11.sp)
+                        if (downloading) Text("APK wird geladen und auf Echtheit geprüft …", color = Muted, fontSize = 12.sp)
+                        if (installerOpened) Text("Bestätige die Installation im Android-Systemdialog.", color = Forest, fontSize = 12.sp)
                         if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
-                            Text("Für die Installation musst du KontoKlar einmalig in den Android-Einstellungen als Installationsquelle erlauben.", color = Muted, fontSize = 11.sp)
+                            Text("Für die Installation musst du KontoKlar einmalig in den Android-Einstellungen als Installationsquelle erlauben.", color = Muted, fontSize = 12.sp)
                         }
                     }
                 }
             }
             if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-            Text("Downloads kommen signiert aus den öffentlichen GitHub-Releases. Android zeigt vor dem Installieren seine Systembestätigung.", color = Muted, fontSize = 10.sp)
+            Text("Downloads kommen signiert aus den öffentlichen GitHub-Releases. Android zeigt vor dem Installieren seine Systembestätigung.", color = Muted, fontSize = 12.sp)
         }
     }
     if (openNotesDialog && release != null) {
@@ -1862,50 +1522,8 @@ private fun AppUpdateCard() {
                     if (viewIntent.resolveActivity(context.packageManager) != null) context.startActivity(viewIntent)
                 }) { Text("Im Browser öffnen", color = Forest) }
             },
-            containerColor = Color.White
+            containerColor = Paper
         )
-    }
-}
-
-@Composable
-private fun Balance(label: String, value: String) { Column { Text(label, color = Color.White.copy(alpha = .72f), fontSize = 11.sp); Text(value, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) } }
-
-@Composable
-private fun SectionTitle(title: String, trailing: String) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f)); if (trailing.isNotBlank()) Text(trailing, color = Muted, fontSize = 12.sp) } }
-
-@Composable
-private fun MetricCard(label: String, value: String, note: String, icon: ImageVector, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(15.dp)) { Icon(icon, null, tint = Forest, modifier = Modifier.size(20.dp)); Spacer(Modifier.height(12.dp)); Text(value, color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp); Text(label, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium); Text(note, color = Muted, fontSize = 11.sp) }
-    }
-}
-
-@Composable
-private fun TaskRow(title: String, subtitle: String, tag: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).background(Mint, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Forest, modifier = Modifier.size(20.dp)) }
-        Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(subtitle, color = Muted, fontSize = 11.sp) }
-        Text(tag, color = Forest, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun EntryRow(entry: Entry, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp).background(entry.tint, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { Icon(entry.icon, null, tint = Forest, modifier = Modifier.size(20.dp)) }
-        Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(entry.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(entry.subtitle, color = Muted, fontSize = 11.sp) }
-        Text(entry.amount, color = if (entry.amount.startsWith("+")) Forest else Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun EmptyState(title: String, body: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.Inbox, null, tint = Forest, modifier = Modifier.size(30.dp))
-            Spacer(Modifier.height(8.dp)); Text(title, color = Ink, fontWeight = FontWeight.Bold)
-            Text(body, color = Muted, fontSize = 12.sp)
-        }
     }
 }
 
@@ -1942,8 +1560,8 @@ private fun InvoiceDetailsDialog(
                         Text("${formatDate(payment.date)} · ${formatEuro(payment.amountCents)} · ${if (payment.source == "Kontoauszug") "Kontoauszug" else "manuell erfasst"}", color = Muted, fontSize = 12.sp)
                     }
                     val legacyPaidCents = (invoice.paidCents - loggedPaymentCents).coerceAtLeast(0L)
-                    if (legacyPaidCents > 0L) Text("Altbestand: ${formatEuro(legacyPaidCents)} bereits als bezahlt gespeichert, aber ohne historisches Zahlungsdatum.", color = Muted, fontSize = 11.sp)
-                    else if (payments.isEmpty()) Text("Noch keine Zahlungseingänge erfasst.", color = Muted, fontSize = 11.sp)
+                    if (legacyPaidCents > 0L) Text("Altbestand: ${formatEuro(legacyPaidCents)} bereits als bezahlt gespeichert, aber ohne historisches Zahlungsdatum.", color = Muted, fontSize = 12.sp)
+                    else if (payments.isEmpty()) Text("Noch keine Zahlungseingänge erfasst.", color = Muted, fontSize = 12.sp)
                 }
                 invoice.vatRatePercent?.let { rate ->
                     val amounts = invoiceTaxBreakdown(invoice, rate)
@@ -1953,7 +1571,7 @@ private fun InvoiceDetailsDialog(
                 Text("Status: ${invoice.status}", color = Forest, fontWeight = FontWeight.SemiBold)
                 if (invoice.status == "Entwurf") {
                     Button(onClick = { onStatusChange("Versendet") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Text("Als versendet markieren") }
-                    Text("Nach der Fälligkeit kann KontoKlar einmalig eine lokale Zahlungserinnerung anzeigen. Android-Mitteilungen müssen dafür erlaubt sein.", color = Muted, fontSize = 11.sp)
+                    Text("Nach der Fälligkeit kann KontoKlar einmalig eine lokale Zahlungserinnerung anzeigen. Android-Mitteilungen müssen dafür erlaubt sein.", color = Muted, fontSize = 12.sp)
                     OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Edit, null); Spacer(Modifier.width(8.dp)); Text("Entwurf bearbeiten")
                     }
@@ -1967,7 +1585,7 @@ private fun InvoiceDetailsDialog(
                         supportingText = { Text("Offen: ${formatEuro(invoiceOutstandingCents(invoice))}") },
                         singleLine = true
                     )
-                    paymentError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                    paymentError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                     OutlinedButton(onClick = {
                         val cents = parseEuroCents(paymentAmount)
                         if (cents == null || cents <= 0) paymentError = "Bitte einen gültigen positiven Betrag eingeben."
@@ -1979,18 +1597,18 @@ private fun InvoiceDetailsDialog(
                     OutlinedButton(onClick = onPaymentReminder, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Email, null); Spacer(Modifier.width(8.dp)); Text("Zahlungserinnerung per E-Mail vorbereiten")
                     }
-                    Text("Öffnet eine bearbeitbare Nachricht in deiner E-Mail-App. KontoKlar versendet nichts automatisch.", color = Muted, fontSize = 11.sp)
+                    Text("Öffnet eine bearbeitbare Nachricht in deiner E-Mail-App. KontoKlar versendet nichts automatisch.", color = Muted, fontSize = 12.sp)
                 }
                 HorizontalDivider()
                 OutlinedButton(onClick = onSharePdf, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text(if (invoice.status == "Entwurf") "Entwurfs-PDF teilen" else "Finale Rechnung als PDF teilen")
                 }
-                Text(if (invoice.status == "Entwurf") "Das PDF wird ausdrücklich als unvollständiger Entwurf gekennzeichnet." else "Für versendete Rechnungen wird ein finaler PDF-Stand mit Rechnungsnummer und gespeicherten Steuerdaten erzeugt.", color = Muted, fontSize = 11.sp)
+                Text(if (invoice.status == "Entwurf") "Das PDF wird ausdrücklich als unvollständiger Entwurf gekennzeichnet." else "Für versendete Rechnungen wird ein finaler PDF-Stand mit Rechnungsnummer und gespeicherten Steuerdaten erzeugt.", color = Muted, fontSize = 12.sp)
                 val xmlErrors = XRechnung.validationErrors(invoice, profile)
                 OutlinedButton(onClick = onExportXml, enabled = xmlErrors.isEmpty(), modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Code, null); Spacer(Modifier.width(8.dp)); Text("XRechnung-XML speichern")
                 }
-                Text(if (xmlErrors.isEmpty()) "${invoiceLines(invoice).size} Position(en) · deutsches Inland · Regelsteuersatz" else "Noch offen für die XRechnung:\n${xmlErrors.joinToString("\n") { "• $it" }}", color = Muted, fontSize = 11.sp)
+                Text(if (xmlErrors.isEmpty()) "${invoiceLines(invoice).size} Position(en) · deutsches Inland · Regelsteuersatz" else "Noch offen für die XRechnung:\n${xmlErrors.joinToString("\n") { "• $it" }}", color = Muted, fontSize = 12.sp)
                 OutlinedButton(onClick = onDuplicate, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Als neuen Entwurf duplizieren")
                 }
@@ -2000,7 +1618,7 @@ private fun InvoiceDetailsDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Color.White
+        containerColor = Paper
     )
 }
 
@@ -2043,8 +1661,8 @@ private fun ExpenseDetailsDialog(
                 Text("Erfasste Auszahlungen: ${formatEuro(paidCents)} · Restbetrag: ${formatEuro(outstandingCents)}", color = Forest, fontSize = 12.sp)
                 payments.sortedBy(ExpensePayment::date).forEach { payment ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${formatDate(payment.date)} · ${formatEuro(payment.amountCents)} · ${if (payment.source == "Kontoauszug") "Kontoauszug" else "manuell"}", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { paymentToDelete = payment }) { Text("Storno", color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                        Text("${formatDate(payment.date)} · ${formatEuro(payment.amountCents)} · ${if (payment.source == "Kontoauszug") "Kontoauszug" else "manuell"}", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { paymentToDelete = payment }) { Text("Storno", color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                     }
                 }
                 if (outstandingCents > 0) {
@@ -2058,7 +1676,7 @@ private fun ExpenseDetailsDialog(
                         singleLine = true
                     )
                     DateField(paymentDate, { paymentDate = it; paymentError = null }, "Zahlungsdatum", Modifier.fillMaxWidth())
-                    paymentError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                    paymentError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                     OutlinedButton(onClick = {
                         val cents = parseEuroCents(paymentAmount)
                         val date = runCatching { LocalDate.parse(paymentDate) }.getOrNull()
@@ -2096,7 +1714,7 @@ private fun ExpenseDetailsDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Color.White
+        containerColor = Paper
     )
 }
 
@@ -2213,7 +1831,7 @@ private fun ActionDialog(
                         OutlinedTextField(paymentTermsDays, { paymentTermsDays = it.filter(Char::isDigit).take(2) }, label = { Text("Zahlungsziel (Tage)") }, modifier = Modifier.weight(1f), singleLine = true)
                         OutlinedTextField(vatRatePercent, { vatRatePercent = it.filter(Char::isDigit).take(2) }, label = { Text("USt.-Satz (%)") }, modifier = Modifier.weight(1f), singleLine = true)
                     }
-                    Text("Der USt.-Satz wird für den eingeschränkten XRechnung-Export verwendet. Steuerfreie Sonderfälle sind nicht unterstützt.", color = Muted, fontSize = 11.sp)
+                    Text("Der USt.-Satz wird für den eingeschränkten XRechnung-Export verwendet. Steuerfreie Sonderfälle sind nicht unterstützt.", color = Muted, fontSize = 12.sp)
                 } else if (isInvoice) {
                     if (projects.any { it.active }) {
                         Box {
@@ -2245,7 +1863,7 @@ private fun ActionDialog(
                             customers.filter { customerQuery -> customerQuery.name.contains(customer, ignoreCase = true) || customer.isBlank() }
                                 .forEach { savedCustomer ->
                                     DropdownMenuItem(
-                                        text = { Column { Text(savedCustomer.name); Text(listOf(savedCustomer.email, savedCustomer.city).filter(String::isNotBlank).joinToString(" · "), color = Muted, fontSize = 11.sp) } },
+                                        text = { Column { Text(savedCustomer.name); Text(listOf(savedCustomer.email, savedCustomer.city).filter(String::isNotBlank).joinToString(" · "), color = Muted, fontSize = 12.sp) } },
                                         onClick = {
                                             customer = savedCustomer.name
                                             selectedCustomer = savedCustomer
@@ -2256,7 +1874,7 @@ private fun ActionDialog(
                         }
                     }
                     selectedCustomer?.let { saved ->
-                        if (saved.postalAddress.isNotBlank()) Text("Rechnungsanschrift:\n${saved.postalAddress}", color = Muted, fontSize = 11.sp)
+                        if (saved.postalAddress.isNotBlank()) Text("Rechnungsanschrift:\n${saved.postalAddress}", color = Muted, fontSize = 12.sp)
                     }
                     if (products.isNotEmpty()) Box {
                         OutlinedButton(onClick = { productMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
@@ -2265,7 +1883,7 @@ private fun ActionDialog(
                         DropdownMenu(expanded = productMenuExpanded, onDismissRequest = { productMenuExpanded = false }) {
                             products.forEach { product ->
                                 DropdownMenuItem(
-                                    text = { Column { Text(product.name); Text(formatEuro(product.unitPriceCents), color = Muted, fontSize = 11.sp) } },
+                                    text = { Column { Text(product.name); Text(formatEuro(product.unitPriceCents), color = Muted, fontSize = 12.sp) } },
                                     onClick = {
                                         val line = InvoiceLineInput(product.description.ifBlank { product.name }, formatEuro(product.unitPriceCents))
                                         if (invoiceLineInputs.size == 1 && invoiceLineInputs[0].description.isBlank() && invoiceLineInputs[0].amount.isBlank()) invoiceLineInputs[0] = line
@@ -2296,8 +1914,8 @@ private fun ActionDialog(
                     DateField(invoiceDate, { invoiceDate = it; error = null }, "Rechnungsdatum", Modifier.fillMaxWidth())
                     DateField(invoiceDueDate, { invoiceDueDate = it; error = null }, "Fällig am", Modifier.fillMaxWidth())
                     DateField(serviceDate, { serviceDate = it; error = null }, "Leistungsdatum", Modifier.fillMaxWidth())
-                    Text("Bitte das tatsächliche Leistungsdatum angeben. Die erzeugte XML-Rechnung muss vor Versand fachlich und mit einem Validator geprüft werden.", color = Muted, fontSize = 11.sp)
-                    Text("Zahlungsziel: ${profile.paymentTermsDays} Tage · Nummernpräfix: ${profile.invoicePrefix}", color = Muted, fontSize = 11.sp)
+                    Text("Bitte das tatsächliche Leistungsdatum angeben. Die erzeugte XML-Rechnung muss vor Versand fachlich und mit einem Validator geprüft werden.", color = Muted, fontSize = 12.sp)
+                    Text("Zahlungsziel: ${profile.paymentTermsDays} Tage · Nummernpräfix: ${profile.invoicePrefix}", color = Muted, fontSize = 12.sp)
                 } else if (isExpense) {
                     if (projects.any { it.active }) {
                         Box {
@@ -2313,7 +1931,7 @@ private fun ActionDialog(
                     OutlinedTextField(merchant, { merchant = it; error = null }, label = { Text("Händler / Lieferant") }, singleLine = true)
                     OutlinedTextField(amount, { amount = it; error = null }, label = { Text("Betrag (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard)
                     OutlinedTextField(inputVat, { inputVat = it; error = null }, label = { Text("Enthaltene Vorsteuer laut Beleg (€), optional") }, singleLine = true, keyboardOptions = MoneyKeyboard)
-                    Text("Nur den auf dem Beleg ausgewiesenen Steuerbetrag eintragen. Leer lassen, wenn unbekannt.", color = Muted, fontSize = 11.sp)
+                    Text("Nur den auf dem Beleg ausgewiesenen Steuerbetrag eintragen. Leer lassen, wenn unbekannt.", color = Muted, fontSize = 12.sp)
                     DateField(expenseDate, { expenseDate = it; error = null }, "Datum", Modifier.fillMaxWidth())
                     Box {
                         OutlinedButton(onClick = { categoryExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Kategorie: $category", modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null) }
@@ -2338,8 +1956,8 @@ private fun ActionDialog(
                     }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.DocumentScanner, null); Spacer(Modifier.width(8.dp)); Text("Fotografieren & Text auslesen")
                     }
-                    scanStatus?.let { Text(it, color = if (it.startsWith("Texterkennung fehlgeschlagen")) MaterialTheme.colorScheme.error else Muted, fontSize = 11.sp) }
-                    Text("Texterkennung läuft auf dem Gerät. Händler, Datum, Betrag und eine mögliche Kategorie sind unverbindliche, editierbare Vorschläge. Die Kategorie ist keine steuerliche Einstufung.", color = Muted, fontSize = 11.sp)
+                    scanStatus?.let { Text(it, color = if (it.startsWith("Texterkennung fehlgeschlagen")) MaterialTheme.colorScheme.error else Muted, fontSize = 12.sp) }
+                    Text("Texterkennung läuft auf dem Gerät. Händler, Datum, Betrag und eine mögliche Kategorie sind unverbindliche, editierbare Vorschläge. Die Kategorie ist keine steuerliche Einstufung.", color = Muted, fontSize = 12.sp)
                 } else {
                     Text("Diese Funktion benötigt noch eine externe Anbieteranbindung. Deine Daten werden bis dahin nicht an Dritte gesendet.", color = Muted, fontSize = 13.sp)
                     OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") }, singleLine = true)
@@ -2402,6 +2020,6 @@ private fun ActionDialog(
         }, enabled = !isSavingExpense) { Text(if (isSavingExpense) "Beleg wird sicher gespeichert …" else if (isProfile) "Profil speichern" else if (isInvoice && existingInvoice != null) "Änderungen speichern" else if (isInvoice) "Entwurf speichern" else if (isExpense && existingExpense != null) "Änderungen speichern" else if (isExpense) "Ausgabe speichern" else "Weiter", color = Forest) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = Muted) } },
-        containerColor = Color.White
+        containerColor = Paper
     )
 }

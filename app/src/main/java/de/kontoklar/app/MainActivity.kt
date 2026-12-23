@@ -685,7 +685,7 @@ private fun KontoKlarApp() {
             onDeleteTimeEntry = { entry -> timeEntries = timeEntries.filterNot { it.id == entry.id }; store.saveTimeEntries(timeEntries); toast = "Arbeitszeit gelöscht" },
             onDismiss = { projectsOpen = false },
             onSave = { saved -> projects = projects.upsertProject(saved); store.saveProjects(projects); toast = "Projekt gespeichert" },
-            onDelete = { project -> 
+            onDelete = { project ->
                 runCatching { store.deleteProject(project.id) }
                     .onSuccess { data.reload(); toast = "Projekt gelöscht" }
                     .onFailure { toast = it.message }
@@ -1990,7 +1990,7 @@ private fun InvoiceDetailsDialog(
                 OutlinedButton(onClick = onExportXml, enabled = xmlErrors.isEmpty(), modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Code, null); Spacer(Modifier.width(8.dp)); Text("XRechnung-XML speichern")
                 }
-                Text(if (xmlErrors.isEmpty()) "${invoiceLines(invoice).size} Position(en) · deutsches Inland · Regelsteuersatz" else "Für die XRechnung fehlt noch:\n${xmlErrors.joinToString("\n") { "• $it" }}", color = Muted, fontSize = 11.sp)
+                Text(if (xmlErrors.isEmpty()) "${invoiceLines(invoice).size} Position(en) · deutsches Inland · Regelsteuersatz" else "Noch offen für die XRechnung:\n${xmlErrors.joinToString("\n") { "• $it" }}", color = Muted, fontSize = 11.sp)
                 OutlinedButton(onClick = onDuplicate, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Als neuen Entwurf duplizieren")
                 }

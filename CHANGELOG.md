@@ -9,6 +9,10 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 - Neues Aussehen mit eigenem App-Symbol und einheitlichen Farben.
 - Datumsangaben erscheinen als TT.MM.JJJJ und werden im Kalender gewählt.
 - Die Zurück-Taste führt zur Übersicht, statt die App zu schließen.
+- Das Jahr der Übersicht lässt sich umschalten. Offene Rechnungen und letzte Aktivitäten stehen vor dem Monatsverlauf.
+- Im Rechnungsdialog steht der nächste Schritt oben. Fehlende Angaben für die XRechnung erscheinen als Liste.
+- Uhrzeit und Akkustand sind über der App wieder lesbar.
+- Die App ist durchgehend deutsch. Die unvollständige englische Übersetzung entfällt.
 - Lizenzen und Versionshinweise öffnen als eigene Seite. Lange Dialoge lassen sich scrollen.
 
 ## v0.85.0 – 22.12.2026

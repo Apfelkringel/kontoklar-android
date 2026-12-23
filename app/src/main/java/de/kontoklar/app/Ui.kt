@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -24,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -57,7 +60,11 @@ private val KontoKlarColors = lightColorScheme(
 )
 
 @Composable
-internal fun KontoKlarTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = KontoKlarColors, content = content)
+internal fun KontoKlarTheme(content: @Composable () -> Unit) = MaterialTheme(
+    colorScheme = KontoKlarColors,
+    typography = Typography(bodyLarge = TextStyle(fontSize = 16.sp), bodyMedium = TextStyle(fontSize = 14.sp)),
+    content = content
+)
 
 private val germanDate = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 

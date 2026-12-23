@@ -38,8 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -1142,7 +1140,7 @@ private fun KontoKlarApp() {
 @Composable
 private fun Header(title: String, profile: BusinessProfile, onOpenProfile: () -> Unit) {
     val displayName = profile.contactName.ifBlank { profile.businessName }.ifBlank { "KontoKlar" }
-    Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(Canvas).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(displayName, color = Muted, fontSize = 12.sp, maxLines = 1)
             Text(title, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -1176,6 +1174,14 @@ private fun Dashboard(
     val expenseTotal = report.expenseCents
     LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Dein Überblick", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { selectedYear-- }) { Icon(Icons.Default.ChevronLeft, "Vorjahr", tint = Forest) }
+                Text("$selectedYear", color = Ink, fontWeight = FontWeight.Bold)
+                IconButton(onClick = { if (selectedYear < LocalDate.now().year) selectedYear++ }, enabled = selectedYear < LocalDate.now().year) { Icon(Icons.Default.ChevronRight, "Folgejahr", tint = Forest) }
+            }
+        }
+        item {
             Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Forest)) {
                 Column(Modifier.fillMaxWidth().padding(22.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1192,68 +1198,6 @@ private fun Dashboard(
                         Balance("Bankumsätze", "${bankTransactions.size} importiert")
                         Balance("Ausgaben · $selectedYear", formatEuro(expenseTotal))
                     }
-                }
-            }
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("Dein Überblick", "Bruttowerte nach Belegdatum")
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { selectedYear-- }) { Icon(Icons.Default.ChevronLeft, "Vorjahr", tint = Forest) }
-                Text("$selectedYear", color = Ink, fontWeight = FontWeight.Bold)
-                IconButton(onClick = { if (selectedYear < LocalDate.now().year) selectedYear++ }, enabled = selectedYear < LocalDate.now().year) { Icon(Icons.Default.ChevronRight, "Folgejahr", tint = Forest) }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricCard("Rechnungen", formatEuro(invoiceTotal), "${report.issuedInvoiceCount} ausgestellt", Icons.Default.TrendingUp, Modifier.weight(1f))
-                MetricCard("Ausgaben", formatEuro(expenseTotal), "${expenses.count { runCatching { LocalDate.parse(it.date).year == selectedYear }.getOrDefault(false) }} erfasst", Icons.Default.Receipt, Modifier.weight(1f))
-            }
-        }
-        if (bankAccounts.isNotEmpty() || bankSecurities.isNotEmpty()) item {
-            val euroTotals = euroBankTotals(bankAccounts, bankSecurities)
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Vermögen", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onNavigate(Page.Banking) }) { Text("Details", color = Forest) }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MetricCard("Konten", formatEuro(euroTotals.accountBalanceMinor), "${bankAccounts.size} verbunden", Icons.Default.AccountBalanceWallet, Modifier.weight(1f))
-                        MetricCard("Depot", formatEuro(euroTotals.portfolioValueMinor), "${bankSecurities.size} Positionen", Icons.Default.ShowChart, Modifier.weight(1f))
-                    }
-                    Text("Nur EUR-Werte aus dem letzten Import/Abruf; keine Rendite- oder Steuerberechnung.", color = Muted, fontSize = 10.sp)
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("Monatsverlauf", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("■ Rechnungen", color = Forest, fontSize = 11.sp)
-                        Text("■ Ausgaben", color = Color(0xFFBC6A33), fontSize = 11.sp)
-                    }
-                    monthlyTotals.forEachIndexed { index, total ->
-                        val invoiceFraction = if (peakMonthCents == 0L) 0f else (total.issuedInvoiceCents.toFloat() / peakMonthCents).coerceIn(0f, 1f)
-                        val expenseFraction = if (peakMonthCents == 0L) 0f else (total.expenseCents.toFloat() / peakMonthCents).coerceIn(0f, 1f)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text(listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")[index], color = Muted, fontSize = 11.sp, modifier = Modifier.width(28.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Box(Modifier.fillMaxWidth().height(5.dp).background(Mint, RoundedCornerShape(4.dp))) {
-                                    if (invoiceFraction > 0f) Box(Modifier.fillMaxWidth(invoiceFraction).fillMaxHeight().background(Forest, RoundedCornerShape(4.dp)))
-                                }
-                                Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFFFFF1E5), RoundedCornerShape(4.dp))) {
-                                    if (expenseFraction > 0f) Box(Modifier.fillMaxWidth(expenseFraction).fillMaxHeight().background(Color(0xFFBC6A33), RoundedCornerShape(4.dp)))
-                                }
-                            }
-                            Column(Modifier.width(68.dp)) {
-                                Text(formatEuro(total.issuedInvoiceCents), color = Forest, fontSize = 9.sp, maxLines = 1)
-                                Text(formatEuro(total.expenseCents), color = Color(0xFFBC6A33), fontSize = 9.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                    Text("Rechnungswerte oben, Ausgaben unten; Balkenanteile beziehen sich auf den höchsten Monatswert. Rechnungen nach Rechnungsdatum (unbezahlte enthalten), Ausgaben nach Belegdatum. Keine Gewinn- oder Steuerberechnung.", color = Muted, fontSize = 10.sp)
                 }
             }
         }
@@ -1284,6 +1228,54 @@ private fun Dashboard(
         }).sortedByDescending { it.first }.take(4)
         if (recent.isNotEmpty()) item { SectionTitle("Letzte Aktivitäten", "") }
         items(recent) { (_, entry, open) -> EntryRow(entry, onClick = open) }
+        if (bankAccounts.isNotEmpty() || bankSecurities.isNotEmpty()) item {
+            val euroTotals = euroBankTotals(bankAccounts, bankSecurities)
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Vermögen", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onNavigate(Page.Banking) }) { Text("Details", color = Forest) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MetricCard("Konten", formatEuro(euroTotals.accountBalanceMinor), "${bankAccounts.size} verbunden", Icons.Default.AccountBalanceWallet, Modifier.weight(1f))
+                        MetricCard("Depot", formatEuro(euroTotals.portfolioValueMinor), "${bankSecurities.size} Positionen", Icons.Default.ShowChart, Modifier.weight(1f))
+                    }
+                    Text("Nur EUR-Werte aus dem letzten Import/Abruf; keine Rendite- oder Steuerberechnung.", color = Muted, fontSize = 10.sp)
+                }
+            }
+        }
+        if (peakMonthCents > 0L) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("Monatsverlauf", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("■ Rechnungen", color = Forest, fontSize = 11.sp)
+                        Text("■ Ausgaben", color = Color(0xFFBC6A33), fontSize = 11.sp)
+                    }
+                    monthlyTotals.forEachIndexed { index, total ->
+                        if (total.issuedInvoiceCents == 0L && total.expenseCents == 0L) return@forEachIndexed
+                        val invoiceFraction = (total.issuedInvoiceCents.toFloat() / peakMonthCents).coerceIn(0f, 1f)
+                        val expenseFraction = (total.expenseCents.toFloat() / peakMonthCents).coerceIn(0f, 1f)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text(listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")[index], color = Muted, fontSize = 11.sp, modifier = Modifier.width(28.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Box(Modifier.fillMaxWidth().height(5.dp).background(Mint, RoundedCornerShape(4.dp))) {
+                                    if (invoiceFraction > 0f) Box(Modifier.fillMaxWidth(invoiceFraction).fillMaxHeight().background(Forest, RoundedCornerShape(4.dp)))
+                                }
+                                Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFFFFF1E5), RoundedCornerShape(4.dp))) {
+                                    if (expenseFraction > 0f) Box(Modifier.fillMaxWidth(expenseFraction).fillMaxHeight().background(Color(0xFFBC6A33), RoundedCornerShape(4.dp)))
+                                }
+                            }
+                            Column(Modifier.width(68.dp)) {
+                                Text(formatEuro(total.issuedInvoiceCents), color = Forest, fontSize = 9.sp, maxLines = 1)
+                                Text(formatEuro(total.expenseCents), color = Color(0xFFBC6A33), fontSize = 9.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                    Text("Bruttobeträge nach Rechnungs- und Belegdatum, offene Rechnungen inbegriffen. Monate ohne Buchungen sind ausgeblendet.", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
         if (invoices.isEmpty() && expenses.isEmpty()) item { EmptyState("Dein Arbeitsbereich ist bereit", "Lege eine Rechnung oder Ausgabe an. Deine Daten bleiben auf diesem Gerät.") }
     }
 }
@@ -1298,7 +1290,7 @@ private fun InvoiceScreen(invoices: List<Invoice>, onAction: (String) -> Unit, o
     }
     LazyColumn(contentPadding = PaddingValues(18.dp, 14.dp, 18.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val openInvoices = invoices.filter { it.status != "Entwurf" && invoiceOutstandingCents(it) > 0 }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { MetricCard("Offen", formatEuro(openInvoices.sumOf(::invoiceOutstandingCents)), "${openInvoices.size} Rechnungen", Icons.Default.Schedule, Modifier.weight(1f)); MetricCard("Gesamt", formatEuro(invoices.sumOf { it.amountCents }), "${invoices.size} Rechnungen", Icons.Default.ShowChart, Modifier.weight(1f)) } }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { MetricCard("Offen", formatEuro(openInvoices.sumOf(::invoiceOutstandingCents)), if (openInvoices.size == 1) "1 Rechnung" else "${openInvoices.size} Rechnungen", Icons.Default.Schedule, Modifier.weight(1f)); MetricCard("Gesamt", formatEuro(invoices.sumOf { it.amountCents }), if (invoices.size == 1) "1 Rechnung" else "${invoices.size} Rechnungen", Icons.Default.ShowChart, Modifier.weight(1f)) } }
         item {
             OutlinedTextField(
                 value = query,
@@ -1571,22 +1563,18 @@ private fun MoreScreen(profile: BusinessProfile, onAction: (String) -> Unit) {
         Triple(labelLicenses, Icons.Default.Description, "LICENSES"),
         Triple(labelHelp, Icons.Default.HelpOutline, "Hilfe & Support")
     )
+    if (releaseHistoryOpen || licensesOpen) {
+        val close = { releaseHistoryOpen = false; licensesOpen = false }
+        BackHandler(onBack = close)
+        if (licensesOpen) LicenseScreen(onClose = close) else ReleaseHistoryScreen(onClose = close)
+        return
+    }
     LazyColumn(contentPadding = PaddingValues(18.dp, 14.dp, 18.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) { Column(Modifier.padding(18.dp)) { Text(profile.businessName.ifBlank { profile.contactName }.ifBlank { "Unternehmensprofil" }, fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp); Text(listOf(profile.activity, profile.legalForm, profile.street, listOf(profile.postalCode, profile.city).filter(String::isNotBlank).joinToString(" ")).filter(String::isNotBlank).joinToString(" · ").ifBlank { if (profile.businessName.isBlank() && profile.contactName.isBlank()) "Noch nicht eingerichtet · Daten bleiben lokal" else "Lokale Unternehmensdaten" }, color = Muted, fontSize = 13.sp) } } }
+        item { Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) { Column(Modifier.fillMaxWidth().padding(18.dp)) { Text(profile.businessName.ifBlank { profile.contactName }.ifBlank { "Unternehmensprofil" }, fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp); Text(listOf(profile.activity, profile.legalForm, profile.street, listOf(profile.postalCode, profile.city).filter(String::isNotBlank).joinToString(" ")).filter(String::isNotBlank).joinToString(" · ").ifBlank { if (profile.businessName.isBlank() && profile.contactName.isBlank()) "Noch nicht eingerichtet · Daten bleiben lokal" else "Lokale Unternehmensdaten" }, color = Muted, fontSize = 13.sp) } } }
         item { AppUpdateCard() }
         items(links) { (label, icon, action) -> Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).clickable { when (action) { "RELEASE_HISTORY" -> releaseHistoryOpen = true; "LICENSES" -> licensesOpen = true; else -> onAction(action) } }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = Forest); Spacer(Modifier.width(14.dp)); Text(label, color = Ink, modifier = Modifier.weight(1f)); Icon(Icons.Default.ChevronRight, null, tint = Muted) } }
     }
-    if (releaseHistoryOpen) {
-        FullScreenDialog(onClose = { releaseHistoryOpen = false }) { ReleaseHistoryScreen(onClose = { releaseHistoryOpen = false }) }
-    }
-    if (licensesOpen) {
-        FullScreenDialog(onClose = { licensesOpen = false }) { LicenseScreen(onClose = { licensesOpen = false }) }
-    }
 }
-
-@Composable
-private fun FullScreenDialog(onClose: () -> Unit, content: @Composable () -> Unit) =
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false), content = content)
 
 @Composable
 private fun ReleaseHistoryScreen(onClose: () -> Unit) {
@@ -1602,7 +1590,7 @@ private fun ReleaseHistoryScreen(onClose: () -> Unit) {
         loading = false
     }
     val ctx = LocalContext.current
-    Column(Modifier.fillMaxSize().background(Mint).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(Canvas).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.History, null, tint = Forest)
             Spacer(Modifier.width(10.dp))
@@ -1641,7 +1629,7 @@ private fun ReleaseHistoryScreen(onClose: () -> Unit) {
 private fun LicenseScreen(onClose: () -> Unit) {
     val labelTitle = stringResource(R.string.menu_licenses)
     val actionClose = stringResource(R.string.action_close)
-    Column(Modifier.fillMaxSize().background(Mint).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(Canvas).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Description, null, tint = Forest)
             Spacer(Modifier.width(10.dp))
@@ -1963,33 +1951,12 @@ private fun InvoiceDetailsDialog(
                 } ?: Text("Kein Steuersatz-Snapshot (Altbestand)", color = Muted, fontSize = 12.sp)
                 Text("Datum: ${formatDate(invoice.date)} · fällig: ${formatDate(invoice.dueDate)}", color = Muted, fontSize = 12.sp)
                 Text("Status: ${invoice.status}", color = Forest, fontWeight = FontWeight.SemiBold)
-                if (paymentReminderEligible(invoice)) {
-                    OutlinedButton(onClick = onPaymentReminder, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Email, null); Spacer(Modifier.width(8.dp)); Text("Zahlungserinnerung per E-Mail vorbereiten")
-                    }
-                    Text("Öffnet eine bearbeitbare Nachricht in deiner E-Mail-App. KontoKlar versendet nichts automatisch.", color = Muted, fontSize = 11.sp)
-                }
-                Text(if (invoice.status == "Entwurf") "Das PDF wird ausdrücklich als unvollständiger Entwurf gekennzeichnet." else "Für versendete Rechnungen wird ein finaler PDF-Stand mit Rechnungsnummer und gespeicherten Steuerdaten erzeugt.", color = Muted, fontSize = 11.sp)
-                val xmlErrors = XRechnung.validationErrors(invoice, profile)
-                OutlinedButton(onClick = onExportXml, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Code, null); Spacer(Modifier.width(8.dp)); Text("XRechnung-XML speichern")
-                }
-                Text(if (xmlErrors.isEmpty()) "${invoiceLines(invoice).size} Position(en) · deutsches Inland · Regelsteuersatz" else "Voraussetzungen: ${xmlErrors.joinToString(" ")}", color = Muted, fontSize = 11.sp)
-                OutlinedButton(onClick = onSharePdf, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text(if (invoice.status == "Entwurf") "Entwurfs-PDF teilen" else "Finale Rechnung als PDF teilen")
-                }
-                OutlinedButton(onClick = onDuplicate, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Als neuen Entwurf duplizieren")
-                }
                 if (invoice.status == "Entwurf") {
+                    Button(onClick = { onStatusChange("Versendet") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Text("Als versendet markieren") }
+                    Text("Nach der Fälligkeit kann KontoKlar einmalig eine lokale Zahlungserinnerung anzeigen. Android-Mitteilungen müssen dafür erlaubt sein.", color = Muted, fontSize = 11.sp)
                     OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Edit, null); Spacer(Modifier.width(8.dp)); Text("Entwurf bearbeiten")
                     }
-                    TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text("Entwurf löschen", color = MaterialTheme.colorScheme.error)
-                    }
-                    Text("Nach der Fälligkeit kann KontoKlar einmalig eine lokale Zahlungserinnerung anzeigen. Android-Mitteilungen müssen dafür erlaubt sein.", color = Muted, fontSize = 11.sp)
-                    Button(onClick = { onStatusChange("Versendet") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Text("Als versendet markieren") }
                 } else if (invoice.status == "Versendet" || invoice.status == "Teilbezahlt") {
                     OutlinedTextField(
                         value = paymentAmount,
@@ -2007,6 +1974,28 @@ private fun InvoiceDetailsDialog(
                         else onRegisterPayment(cents)
                     }, modifier = Modifier.fillMaxWidth()) { Text("Zahlung erfassen", color = Forest) }
                     Button(onClick = { onStatusChange("Bezahlt") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Text(if (invoice.status == "Teilbezahlt") "Restbetrag manuell als bezahlt markieren" else "Als bezahlt markieren") }
+                }
+                if (paymentReminderEligible(invoice)) {
+                    OutlinedButton(onClick = onPaymentReminder, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Email, null); Spacer(Modifier.width(8.dp)); Text("Zahlungserinnerung per E-Mail vorbereiten")
+                    }
+                    Text("Öffnet eine bearbeitbare Nachricht in deiner E-Mail-App. KontoKlar versendet nichts automatisch.", color = Muted, fontSize = 11.sp)
+                }
+                HorizontalDivider()
+                OutlinedButton(onClick = onSharePdf, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text(if (invoice.status == "Entwurf") "Entwurfs-PDF teilen" else "Finale Rechnung als PDF teilen")
+                }
+                Text(if (invoice.status == "Entwurf") "Das PDF wird ausdrücklich als unvollständiger Entwurf gekennzeichnet." else "Für versendete Rechnungen wird ein finaler PDF-Stand mit Rechnungsnummer und gespeicherten Steuerdaten erzeugt.", color = Muted, fontSize = 11.sp)
+                val xmlErrors = XRechnung.validationErrors(invoice, profile)
+                OutlinedButton(onClick = onExportXml, enabled = xmlErrors.isEmpty(), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Code, null); Spacer(Modifier.width(8.dp)); Text("XRechnung-XML speichern")
+                }
+                Text(if (xmlErrors.isEmpty()) "${invoiceLines(invoice).size} Position(en) · deutsches Inland · Regelsteuersatz" else "Für die XRechnung fehlt noch:\n${xmlErrors.joinToString("\n") { "• $it" }}", color = Muted, fontSize = 11.sp)
+                OutlinedButton(onClick = onDuplicate, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Als neuen Entwurf duplizieren")
+                }
+                if (invoice.status == "Entwurf") TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text("Entwurf löschen", color = MaterialTheme.colorScheme.error)
                 }
             }
         },

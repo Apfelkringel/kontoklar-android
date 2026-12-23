@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -95,6 +96,14 @@ class AppFlowTest {
         app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Muster GmbH"))
         app.onNodeWithText("Muster GmbH").performClick()
         app.onNodeWithText("Als versendet markieren").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun overviewShowsAnotherYear() {
+        app.onNodeWithContentDescription("Vorjahr").performClick()
+        app.onNodeWithText("GESTELLTE RECHNUNGEN · ${today.year - 1}").assertIsDisplayed()
+        app.onNodeWithContentDescription("Folgejahr").performClick()
+        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Monatsverlauf"))
+        screenshot("9-monatsverlauf")
     }
 
     private fun openTab(label: Int) = app.onNode(hasText(app.activity.getString(label)) and hasClickAction()).performClick()

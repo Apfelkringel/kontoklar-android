@@ -4,6 +4,17 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 
 ## Unveröffentlicht
 
+- Die Übersicht sagt in einem Satz, was dir noch zusteht und was überfällig ist. Darunter steht, was auf dich wartet.
+- Rechnungen sind nach überfällig, offen, Entwurf und bezahlt gruppiert, Ausgaben und Buchungen nach Monat.
+- Die Bankseite zeigt zuerst Buchungen, die zu einer Rechnung oder einem Beleg passen.
+- „Bank“ steht unten in der Navigation. „Steuern“ findest du unter „Mehr“, das jetzt nach Themen gegliedert ist.
+- Dunkles Aussehen folgt der Einstellung des Geräts. Auf Tablets steht die Navigation links.
+- Der Download ist 25 statt 64 MB groß. Die App startet etwas schneller und braucht weniger Speicher.
+- Beträge zwischen −0,01 € und −0,99 € zeigen ihr Minuszeichen.
+- Für Ausgaben, deren Zahlung schon erfasst ist, schlägt die Bankseite keine Buchung mehr vor.
+
+## v0.86.0 – 24.12.2026
+
 - Erfasste Zahlungen bleiben erhalten. Bisher ging der Zahlungsverlauf bei jeder neuen Zahlung verloren. Zahlungen aus Kontoauszügen stellt die App beim Start wieder her. Von Hand erfasste Ausgabenzahlungen und die Daten von Hand erfasster Rechnungszahlungen fehlen weiterhin.
 - Sicherungen mit Zahlungen oder gelöschten Projekten lassen sich wiederherstellen.
 - Neues Aussehen mit eigenem App-Symbol und einheitlichen Farben.
@@ -14,14 +25,7 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 - Uhrzeit und Akkustand sind über der App wieder lesbar.
 - Die App ist durchgehend deutsch. Die unvollständige englische Übersetzung entfällt.
 - Lizenzen und Versionshinweise öffnen als eigene Seite. Lange Dialoge lassen sich scrollen.
-- Die Übersicht sagt in einem Satz, was dir noch zusteht und was überfällig ist. Darunter steht, was auf dich wartet.
-- Rechnungen sind nach überfällig, offen, Entwurf und bezahlt gruppiert, Ausgaben und Buchungen nach Monat.
-- Die Bankseite zeigt zuerst Buchungen, die zu einer Rechnung oder einem Beleg passen.
-- „Bank“ steht unten in der Navigation. „Steuern“ findest du unter „Mehr“, das jetzt nach Themen gegliedert ist.
-- Dunkles Aussehen folgt der Einstellung des Geräts. Auf Tablets steht die Navigation links.
-- Der Download ist 25 statt 64 MB groß. Die App startet etwas schneller und braucht weniger Speicher.
-- Beträge zwischen −0,01 € und −0,99 € zeigen ihr Minuszeichen.
-- Für Ausgaben, deren Zahlung schon erfasst ist, schlägt die Bankseite keine Buchung mehr vor.
+- Version 103 / 0.86.0.
 
 ## v0.85.0 – 22.12.2026
 

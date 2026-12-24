@@ -320,10 +320,10 @@ class LocalData(context: Context) {
 
         check(prefs.putStrings(mapOf(
             "invoices" to snapshot.getJSONArray("invoices").toString(),
-            "invoice_payments" to (snapshot.optJSONArray("invoicePayments") ?: JSONArray()).toString(),
+            "invoice_payments" to JSONArray(importedInvoicePayments.map(::invoicePaymentToJson)).toString(),
             "offers" to snapshot.getJSONArray("offers").toString(),
             "expenses" to snapshot.getJSONArray("expenses").toString(),
-            "expense_payments" to (snapshot.optJSONArray("expensePayments") ?: JSONArray()).toString(),
+            "expense_payments" to JSONArray(importedExpensePayments.map(::expensePaymentToJson)).toString(),
             "bank_transactions" to (snapshot.optJSONArray("bankTransactions") ?: JSONArray()).toString(),
             "bank_accounts" to (snapshot.optJSONArray("bankAccounts") ?: JSONArray()).toString(),
             "bank_securities" to (snapshot.optJSONArray("bankSecurities") ?: JSONArray()).toString(),
@@ -465,7 +465,7 @@ class LocalData(context: Context) {
         amountCents = json.optLong("amountCents"),
         date = json.optString("date"),
         source = json.optString("source", "Manuell"),
-        bankTransactionId = json.optString("bankTransactionId").takeIf(String::isNotBlank)
+        bankTransactionId = json.takeUnless { it.isNull("bankTransactionId") }?.optString("bankTransactionId")?.takeIf(String::isNotBlank)
     )
 
     private fun invoicePaymentToJson(payment: InvoicePayment) = JSONObject()
@@ -476,7 +476,7 @@ class LocalData(context: Context) {
     private fun expensePaymentFromJson(json: JSONObject) = ExpensePayment(
         id = json.optString("id", UUID.randomUUID().toString()), expenseId = json.optString("expenseId"),
         amountCents = json.optLong("amountCents"), date = json.optString("date"),
-        source = json.optString("source", "Manuell"), bankTransactionId = json.optString("bankTransactionId").takeIf(String::isNotBlank)
+        source = json.optString("source", "Manuell"), bankTransactionId = json.takeUnless { it.isNull("bankTransactionId") }?.optString("bankTransactionId")?.takeIf(String::isNotBlank)
     )
 
     private fun expensePaymentToJson(payment: ExpensePayment) = JSONObject()

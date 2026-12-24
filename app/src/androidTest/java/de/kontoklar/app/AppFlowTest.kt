@@ -1,12 +1,16 @@
 package de.kontoklar.app
 
 import android.Manifest
+import android.app.UiAutomation
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +18,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
@@ -22,6 +28,8 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import java.io.File
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** Drives the real app with sample data. The pictures end up in the CI artifact `app-screens`. */
 @RunWith(AndroidJUnit4::class)
@@ -91,6 +99,36 @@ class AppFlowTest {
         app.onNodeWithText(formatDate(today.toString())).assertIsDisplayed()
     }
 
+    @Test fun everyDayOfTheMonthCanBeReachedInLandscape() {
+        val target = today.withDayOfMonth(28)
+        openTab(R.string.nav_expenses)
+        app.onNodeWithText("Papierladen").performClick()
+        app.onNodeWithText("Zahlungsdatum").performScrollTo()
+        try {
+            rotate(UiAutomation.ROTATION_FREEZE_90, Configuration.ORIENTATION_LANDSCAPE)
+            app.onNodeWithText("Zahlungsdatum").performScrollTo().performClick()
+            app.onNode(calendarDay(today.withDayOfMonth(1))).assertIsDisplayed()
+            app.onNode(isDialog() and hasAnyDescendant(hasText("Übernehmen"))).performTouchInput { swipeUp(startY = centerY, endY = top) }
+            screenshot("10-kalender-quer")
+            app.onNode(calendarDay(target)).assertIsDisplayed().performClick()
+            app.onNodeWithText("Übernehmen").performClick()
+            app.onNodeWithText(formatDate(target.toString())).assertExists()
+        } finally {
+            rotate(UiAutomation.ROTATION_FREEZE_0, Configuration.ORIENTATION_PORTRAIT)
+            instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        }
+    }
+
+    @Test fun searchFindsTheDateShownInTheList() {
+        val shown = formatDate(today.toString())
+        openTab(R.string.nav_expenses)
+        app.onNodeWithText("Ausgaben durchsuchen").performTextInput(shown)
+        app.onNodeWithText("Papierladen").assertIsDisplayed()
+        openTab(R.string.nav_invoices)
+        app.onNodeWithText("Rechnungen durchsuchen").performTextInput(shown)
+        app.onNodeWithText("Muster GmbH").assertIsDisplayed()
+    }
+
     @Test fun recentInvoiceOpensFromTheOverview() {
         app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Letzte Aktivitäten"))
         app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Muster GmbH"))
@@ -105,6 +143,15 @@ class AppFlowTest {
     }
 
     private fun openTab(label: Int) = app.onNode(hasText(app.activity.getString(label)) and hasClickAction()).performClick()
+
+    private fun calendarDay(date: LocalDate) =
+        hasText(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)), substring = true) and hasClickAction()
+
+    private fun rotate(rotation: Int, orientation: Int) {
+        instrumentation.uiAutomation.setRotation(rotation)
+        app.waitUntil(10_000) { app.activity.resources.configuration.orientation == orientation }
+        app.waitForIdle()
+    }
 
     private fun screenshot(name: String) {
         app.waitForIdle()

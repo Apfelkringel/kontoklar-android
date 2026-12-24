@@ -35,7 +35,7 @@ private val libraries = listOf(
 )
 
 @Composable
-internal fun MoreScreen(profile: BusinessProfile, onOpen: (MenuTarget) -> Unit) {
+internal fun MoreScreen(profile: BusinessProfile, update: AppUpdate, onOpen: (MenuTarget) -> Unit) {
     var shown by rememberSaveable { mutableStateOf(MorePage.Menu) }
     val back = { shown = MorePage.Menu }
     BackHandler(enabled = shown != MorePage.Menu, onBack = back)
@@ -67,7 +67,7 @@ internal fun MoreScreen(profile: BusinessProfile, onOpen: (MenuTarget) -> Unit) 
             }
             item {
                 Heading("Über KontoKlar")
-                AppUpdateCard()
+                AppUpdateCard(update)
                 Line(stringResource(R.string.menu_release_notes), "") { shown = MorePage.ReleaseNotes }
                 Line(stringResource(R.string.menu_help), "") { onOpen(MenuTarget.Help) }
                 Line(stringResource(R.string.menu_licenses), "") { shown = MorePage.Licenses }

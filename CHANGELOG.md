@@ -2,7 +2,7 @@
 
 Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgestellt; die App lädt Updates direkt aus dem öffentlichen GitHub-Release und verifiziert SHA-256, Paket-ID, Versionscode und Signaturzertifikat, bevor sie Android den Paketinstaller anzeigt.
 
-## Unveröffentlicht
+## v0.87.0 – 24.12.2026
 
 - Die Übersicht sagt in einem Satz, was dir noch zusteht und was überfällig ist. Darunter steht, was auf dich wartet.
 - Rechnungen sind nach überfällig, offen, Entwurf und bezahlt gruppiert, Ausgaben und Buchungen nach Monat.
@@ -12,6 +12,7 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 - Der Download ist 25 statt 64 MB groß. Die App startet etwas schneller und braucht weniger Speicher.
 - Beträge zwischen −0,01 € und −0,99 € zeigen ihr Minuszeichen.
 - Für Ausgaben, deren Zahlung schon erfasst ist, schlägt die Bankseite keine Buchung mehr vor.
+- Version 104 / 0.87.0.
 
 ## v0.86.0 – 24.12.2026
 

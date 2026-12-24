@@ -57,7 +57,7 @@ fun RecurringInvoiceManagerDialog(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(plan.customer, color = RecurringInk, fontWeight = FontWeight.Bold)
-                                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${nextDate ?: "ungültig"}", color = RecurringMuted, fontSize = 11.sp)
+                                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = RecurringMuted, fontSize = 11.sp)
                                     }
                                     Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) RecurringGreen else RecurringMuted, fontSize = 11.sp)
                                 }
@@ -131,7 +131,7 @@ private fun RecurringInvoiceEditorDialog(
                             }
                         }
                     }
-                    OutlinedTextField(nextRunDate, { nextRunDate = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Nächster Rechnungszeitpunkt (JJJJ-MM-TT)") }, singleLine = true)
+                    DateField(nextRunDate, { nextRunDate = it; error = null }, "Nächster Rechnungszeitpunkt", Modifier.fillMaxWidth())
                     selected?.let { Text("Vorlage: ${it.description} · ${formatEuro(it.amountCents)}. Zahlungsziel und Steuersatz werden übernommen.", color = RecurringMuted, fontSize = 12.sp) }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
@@ -141,7 +141,7 @@ private fun RecurringInvoiceEditorDialog(
             TextButton(enabled = invoices.isNotEmpty(), onClick = {
                 val date = runCatching { LocalDate.parse(nextRunDate) }.getOrNull()
                 if (selected == null) error = "Bitte wähle eine Rechnungsvorlage aus."
-                else if (date == null) error = "Bitte prüfe das Datum im Format JJJJ-MM-TT."
+                else if (date == null) error = "Bitte prüfe das Datum."
                 else runCatching { recurringPlanFromInvoice(selected, intervalMonths, date, paymentTermsDays) }
                     .onSuccess(onSave)
                     .onFailure { error = it.message ?: "Die Vorlage ist ungültig." }

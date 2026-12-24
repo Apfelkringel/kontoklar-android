@@ -67,7 +67,7 @@ fun OfferManagerDialog(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
                                             Text(offer.customer, color = OfferInk, fontWeight = FontWeight.Bold)
-                                            Text("${offer.number} · gültig bis ${offer.validUntil}", color = OfferMuted, fontSize = 11.sp)
+                                            Text("${offer.number} · gültig bis ${formatDate(offer.validUntil)}", color = OfferMuted, fontSize = 11.sp)
                                         }
                                         Text(status, color = if (status == "Angenommen") OfferForest else OfferMuted, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                     }
@@ -166,7 +166,7 @@ fun OfferEditorDialog(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             OutlinedTextField(line.description, { value -> offerLineInputs[index] = line.copy(description = value); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Position ${index + 1} · Leistung") }, singleLine = true)
-                            OutlinedTextField(line.amount, { value -> offerLineInputs[index] = line.copy(amount = value); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Betrag (€)") }, singleLine = true)
+                            OutlinedTextField(line.amount, { value -> offerLineInputs[index] = line.copy(amount = value); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Betrag (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard)
                         }
                         if (offerLineInputs.size > 1) IconButton(onClick = { offerLineInputs.removeAt(index); error = null }) { Icon(Icons.Default.DeleteOutline, "Position entfernen", tint = OfferMuted) }
                     }
@@ -177,8 +177,8 @@ fun OfferEditorDialog(
                 }, modifier = Modifier.fillMaxWidth(), enabled = offerLineInputs.size < 20) {
                     Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Position hinzufügen (${offerLineInputs.size}/20)")
                 }
-                OutlinedTextField(date, { date = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Angebotsdatum (JJJJ-MM-TT)") }, singleLine = true)
-                OutlinedTextField(validUntil, { validUntil = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Gültig bis (JJJJ-MM-TT)") }, singleLine = true)
+                DateField(date, { date = it }, "Angebotsdatum", Modifier.fillMaxWidth())
+                DateField(validUntil, { validUntil = it }, "Gültig bis", Modifier.fillMaxWidth())
                 Text("Das PDF wird als Entwurf markiert und ist noch kein rechtsgültiges Angebot.", color = OfferMuted, fontSize = 11.sp)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }

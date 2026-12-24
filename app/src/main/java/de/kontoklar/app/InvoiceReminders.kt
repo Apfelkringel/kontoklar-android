@@ -162,7 +162,7 @@ class InvoiceReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Zahlung bitte prüfen")
             .setContentText("Eine versendete Rechnung ist seit mindestens einem Tag überfällig.")
             .setStyle(NotificationCompat.BigTextStyle().bigText("Prüfe in KontoKlar den Zahlungseingang für deine überfällige Rechnung."))

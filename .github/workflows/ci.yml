@@ -48,6 +48,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: app-screens
+          path: app/build/outputs/connected_android_test_additional_output
 
   banking-api:
     runs-on: ubuntu-latest

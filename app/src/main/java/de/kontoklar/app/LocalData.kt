@@ -242,7 +242,10 @@ class LocalData(context: Context) {
         val importedRecurringPlans = decodeArray(snapshot.optJSONArray("recurringInvoices") ?: JSONArray(), ::recurringInvoicePlanFromJson)
         val importedRecurringExpenses = decodeArray(snapshot.optJSONArray("recurringExpenses") ?: JSONArray(), ::recurringExpensePlanFromJson)
         val importedProjects = decodeArray(snapshot.optJSONArray("projects") ?: JSONArray(), ::projectFromJson)
+        val importedProjectIds = importedProjects.mapTo(hashSetOf(), Project::id)
+        // Versions up to 0.85.0 kept the time entries of deleted projects.
         val importedTimeEntries = decodeArray(snapshot.optJSONArray("timeEntries") ?: JSONArray(), ::timeEntryFromJson)
+            .filter { it.projectId in importedProjectIds }
         val importedProfile = businessProfileFromJson(snapshot.getJSONObject("businessProfile"))
         require(importedInvoices.all { it.amountCents > 0 && it.customer.isNotBlank() && it.description.isNotBlank() && it.paidCents in 0..it.amountCents }) { "Die Sicherung enthält ungültige Rechnungen oder Zahlungsstände." }
         require(importedInvoices.all { it.vatRatePercent == null || it.vatRatePercent in 0..27 }) { "Die Sicherung enthält einen ungültigen Umsatzsteuersatz für eine Rechnung." }
@@ -269,7 +272,7 @@ class LocalData(context: Context) {
         }) { "Die Sicherung enthält ungültige wiederkehrende Ausgaben." }
         require(importedProjects.all { it.id.isNotBlank() && it.name.isNotBlank() && it.name.length <= 200 && it.description.length <= 2000 }) { "Die Sicherung enthält ungültige Projekte." }
         require(importedProjects.map { it.id }.distinct().size == importedProjects.size) { "Die Sicherung enthält doppelte Projekte." }
-        require(importedTimeEntries.all { it.id.isNotBlank() && it.projectId in importedProjects.map(Project::id).toSet() && it.minutes in 1..1440 && validIsoDate(it.date) && (it.hourlyRateCents == null || it.hourlyRateCents >= 0) && it.note.length <= 2000 }) { "Die Sicherung enthält ungültige Arbeitszeiten." }
+        require(importedTimeEntries.all { it.id.isNotBlank() && it.minutes in 1..1440 && validIsoDate(it.date) && (it.hourlyRateCents == null || it.hourlyRateCents >= 0) && it.note.length <= 2000 }) { "Die Sicherung enthält ungültige Arbeitszeiten." }
         require(importedTimeEntries.map { it.id }.distinct().size == importedTimeEntries.size) { "Die Sicherung enthält doppelte Arbeitszeiten." }
         require(importedInvoices.map { it.id }.distinct().size == importedInvoices.size && importedInvoices.all { validIsoDate(it.date) && validIsoDate(it.serviceDate) && validIsoDate(it.dueDate) }) { "Die Sicherung enthält doppelte Rechnungen oder ungültige Rechnungsdaten." }
         require(importedOffers.map { it.id }.distinct().size == importedOffers.size && importedOffers.all { validIsoDate(it.date) && validIsoDate(it.validUntil) }) { "Die Sicherung enthält doppelte Angebote oder ungültige Angebotsdaten." }
@@ -317,10 +320,10 @@ class LocalData(context: Context) {
 
         check(prefs.putStrings(mapOf(
             "invoices" to snapshot.getJSONArray("invoices").toString(),
-            "invoice_payments" to (snapshot.optJSONArray("invoicePayments") ?: JSONArray()).toString(),
+            "invoice_payments" to JSONArray(importedInvoicePayments.map(::invoicePaymentToJson)).toString(),
             "offers" to snapshot.getJSONArray("offers").toString(),
             "expenses" to snapshot.getJSONArray("expenses").toString(),
-            "expense_payments" to (snapshot.optJSONArray("expensePayments") ?: JSONArray()).toString(),
+            "expense_payments" to JSONArray(importedExpensePayments.map(::expensePaymentToJson)).toString(),
             "bank_transactions" to (snapshot.optJSONArray("bankTransactions") ?: JSONArray()).toString(),
             "bank_accounts" to (snapshot.optJSONArray("bankAccounts") ?: JSONArray()).toString(),
             "bank_securities" to (snapshot.optJSONArray("bankSecurities") ?: JSONArray()).toString(),
@@ -330,15 +333,16 @@ class LocalData(context: Context) {
             "recurring_invoices" to (snapshot.optJSONArray("recurringInvoices") ?: JSONArray()).toString(),
             "recurring_expenses" to (snapshot.optJSONArray("recurringExpenses") ?: JSONArray()).toString(),
             "projects" to (snapshot.optJSONArray("projects") ?: JSONArray()).toString(),
-            "time_entries" to (snapshot.optJSONArray("timeEntries") ?: JSONArray()).toString(),
+            "time_entries" to JSONArray(importedTimeEntries.map(::timeEntryToJson)).toString(),
             "business_profile" to businessProfileJson(importedProfile).toString()
         ))) { "Die wiederhergestellten Daten konnten nicht dauerhaft gespeichert werden." }
     }
 
     private fun storedArray(key: String): JSONArray = prefs.getString(key, null)?.let(::JSONArray) ?: JSONArray()
 
+    /** Versions up to 0.85.0 stored payments as `null`. Those entries carry no data and are skipped. */
     private fun <T> decodeArray(array: JSONArray, decode: (JSONObject) -> T): List<T> =
-        List(array.length()) { decode(array.getJSONObject(it)) }
+        (0 until array.length()).filterNot(array::isNull).map { decode(array.getJSONObject(it)) }
 
     private fun invoiceFromJson(it: JSONObject) = Invoice(
         id = it.optString("id", UUID.randomUUID().toString()), number = it.optString("number", ""),
@@ -461,24 +465,24 @@ class LocalData(context: Context) {
         amountCents = json.optLong("amountCents"),
         date = json.optString("date"),
         source = json.optString("source", "Manuell"),
-        bankTransactionId = json.optString("bankTransactionId").takeIf(String::isNotBlank)
+        bankTransactionId = json.takeUnless { it.isNull("bankTransactionId") }?.optString("bankTransactionId")?.takeIf(String::isNotBlank)
     )
 
     private fun invoicePaymentToJson(payment: InvoicePayment) = JSONObject()
         .put("id", payment.id).put("invoiceId", payment.invoiceId).put("amountCents", payment.amountCents)
         .put("date", payment.date).put("source", payment.source)
-        .put("bankTransactionId", payment.bankTransactionId ?: JSONObject.NULL)
+        .put("bankTransactionId", payment.bankTransactionId)
 
     private fun expensePaymentFromJson(json: JSONObject) = ExpensePayment(
         id = json.optString("id", UUID.randomUUID().toString()), expenseId = json.optString("expenseId"),
         amountCents = json.optLong("amountCents"), date = json.optString("date"),
-        source = json.optString("source", "Manuell"), bankTransactionId = json.optString("bankTransactionId").takeIf(String::isNotBlank)
+        source = json.optString("source", "Manuell"), bankTransactionId = json.takeUnless { it.isNull("bankTransactionId") }?.optString("bankTransactionId")?.takeIf(String::isNotBlank)
     )
 
     private fun expensePaymentToJson(payment: ExpensePayment) = JSONObject()
         .put("id", payment.id).put("expenseId", payment.expenseId).put("amountCents", payment.amountCents)
         .put("date", payment.date).put("source", payment.source)
-        .put("bankTransactionId", payment.bankTransactionId ?: JSONObject.NULL)
+        .put("bankTransactionId", payment.bankTransactionId)
 
     private fun bankTransactionToJson(transaction: BankTransaction) = JSONObject()
         .put("id", transaction.id).put("accountIban", transaction.accountIban).put("date", transaction.date)
@@ -533,6 +537,15 @@ class LocalData(context: Context) {
     fun saveExpenses(values: List<Expense>) = write("expenses", values.map(::expenseToJson))
     fun saveProjects(values: List<Project>) = write("projects", values.map(::projectToJson))
     fun saveTimeEntries(values: List<TimeEntry>) = write("time_entries", values.map(::timeEntryToJson))
+
+    fun deleteProject(projectId: String) {
+        check(prefs.putStrings(mapOf(
+            "projects" to JSONArray(projects().withoutProject(projectId).map(::projectToJson)).toString(),
+            "time_entries" to JSONArray(timeEntries().filterNot { it.projectId == projectId }.map(::timeEntryToJson)).toString(),
+            "invoices" to JSONArray(invoices().map { if (it.projectId == projectId) it.copy(projectId = null) else it }.map(::invoiceToJson)).toString(),
+            "expenses" to JSONArray(expenses().map { if (it.projectId == projectId) it.copy(projectId = null) else it }.map(::expenseToJson)).toString()
+        ))) { "Das Projekt konnte nicht gelöscht werden." }
+    }
     fun saveExpensePayments(values: List<ExpensePayment>) = write("expense_payments", values.map(::expensePaymentToJson))
     fun saveBankTransactions(values: List<BankTransaction>) = write("bank_transactions", values.map(::bankTransactionToJson))
     fun saveBankAccounts(values: List<BankAccountSummary>) = write("bank_accounts", values.map(::bankAccountToJson))
@@ -575,7 +588,7 @@ class LocalData(context: Context) {
         val updatedInvoices = currentInvoices.upsertInvoice(recorded.invoice)
         val values = mutableMapOf(
             "invoices" to JSONArray(updatedInvoices.map(::invoiceToJson)).toString(),
-            "invoice_payments" to JSONArray(currentPayments + recorded.payment).toString()
+            "invoice_payments" to JSONArray((currentPayments + recorded.payment).map(::invoicePaymentToJson)).toString()
         )
         if (bankTransactionId != null) {
             val transactions = bankTransactions()
@@ -606,7 +619,7 @@ class LocalData(context: Context) {
             "Dieser Kontoauszug wurde bereits als Ausgabezahlung erfasst."
         }
         val recorded = de.kontoklar.app.recordExpensePayment(expense, currentPayments, amountCents, date, source, bankTransactionId)
-        val values = mutableMapOf("expense_payments" to JSONArray(currentPayments + recorded).toString())
+        val values = mutableMapOf("expense_payments" to JSONArray((currentPayments + recorded).map(::expensePaymentToJson)).toString())
         if (bankTransactionId != null) {
             val transactions = bankTransactions()
             val transaction = transactions.firstOrNull { it.id == bankTransactionId } ?: error("Der Bankumsatz ist nicht mehr vorhanden.")
@@ -641,7 +654,7 @@ class LocalData(context: Context) {
         val payments = expensePayments()
         val migrated = recoverMatchedBankExpensePayments(expenses(), payments, bankTransactions())
         if (migrated.isEmpty()) return 0
-        check(prefs.putStrings(mapOf("expense_payments" to JSONArray(payments + migrated).toString()))) {
+        check(prefs.putStrings(mapOf("expense_payments" to JSONArray((payments + migrated).map(::expensePaymentToJson)).toString()))) {
             "Historische Bankabbuchungen konnten nicht als Ausgabezahlungen übernommen werden."
         }
         return migrated.size
@@ -664,7 +677,7 @@ class LocalData(context: Context) {
         val payments = invoicePayments()
         val migrated = recoverMatchedBankPayments(invoices(), payments, bankTransactions())
         if (migrated.isEmpty()) return 0
-        check(prefs.putStrings(mapOf("invoice_payments" to JSONArray(payments + migrated).toString()))) {
+        check(prefs.putStrings(mapOf("invoice_payments" to JSONArray((payments + migrated).map(::invoicePaymentToJson)).toString()))) {
             "Historische Bankzahlungen konnten nicht übernommen werden."
         }
         return migrated.size
@@ -754,11 +767,7 @@ class LocalData(context: Context) {
     fun nextOfferNumber(): String = nextOfferNumber(LocalDate.now().year, offers().map { it.number })
 
     private fun <T> read(key: String, decode: (JSONObject) -> T): List<T> {
-        val raw = prefs.getString(key, null) ?: return emptyList()
-        return runCatching {
-            val json = JSONArray(raw)
-            List(json.length()) { decode(json.getJSONObject(it)) }
-        }.getOrDefault(emptyList())
+        return decodeArray(storedArray(key), decode)
     }
 
     private fun write(key: String, values: List<JSONObject>) {

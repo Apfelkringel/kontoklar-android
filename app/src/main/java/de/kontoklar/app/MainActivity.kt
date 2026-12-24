@@ -109,28 +109,29 @@ private fun KontoKlarApp() {
     val context = LocalContext.current
     val resumeVersion = (context as? MainActivity)?.resumeVersion ?: 0
     val store = remember { LocalData(context) }
-    var invoices by remember { mutableStateOf(store.invoices()) }
-    var invoicePayments by remember { mutableStateOf(store.invoicePayments()) }
-    var expenses by remember { mutableStateOf(store.expenses()) }
-    var expensePayments by remember { mutableStateOf(store.expensePayments()) }
-    var bankTransactions by remember { mutableStateOf(store.bankTransactions()) }
-    var bankAccounts by remember { mutableStateOf(store.bankAccounts()) }
-    var bankSecurities by remember { mutableStateOf(store.bankSecurities()) }
+    val data = remember { AppState(store) }
+    var invoices by data::invoices
+    var invoicePayments by data::invoicePayments
+    var expenses by data::expenses
+    var expensePayments by data::expensePayments
+    var bankTransactions by data::bankTransactions
+    var bankAccounts by data::bankAccounts
+    var bankSecurities by data::bankSecurities
     val liveBanking = remember { LiveBankingClient(context.applicationContext) }
     var bankInstitutions by remember { mutableStateOf<List<BankingInstitution>>(emptyList()) }
     var liveBankConnections by remember { mutableStateOf<List<LiveBankConnection>>(emptyList()) }
     var awaitingInitialBankSnapshot by rememberSaveable { mutableStateOf(false) }
     var bankingBusy by remember { mutableStateOf(false) }
     var bankingMessage by remember { mutableStateOf<String?>(null) }
-    var customers by remember { mutableStateOf(store.customers()) }
-    var offers by remember { mutableStateOf(store.offers()) }
-    var products by remember { mutableStateOf(store.products()) }
-    var projects by remember { mutableStateOf(store.projects()) }
-    var timeEntries by remember { mutableStateOf(store.timeEntries()) }
-    var taxDeadlines by remember { mutableStateOf(store.taxDeadlines()) }
-    var recurringPlans by remember { mutableStateOf(store.recurringInvoicePlans()) }
-    var recurringExpensePlans by remember { mutableStateOf(store.recurringExpensePlans()) }
-    var profile by remember { mutableStateOf(store.businessProfile()) }
+    var customers by data::customers
+    var offers by data::offers
+    var products by data::products
+    var projects by data::projects
+    var timeEntries by data::timeEntries
+    var taxDeadlines by data::taxDeadlines
+    var recurringPlans by data::recurringPlans
+    var recurringExpensePlans by data::recurringExpensePlans
+    var profile by data::profile
     var selectedInvoice by remember { mutableStateOf<Invoice?>(null) }
     var invoiceToEdit by remember { mutableStateOf<Invoice?>(null) }
     var invoiceToDelete by remember { mutableStateOf<Invoice?>(null) }
@@ -162,6 +163,7 @@ private fun KontoKlarApp() {
     var restoreBackupUri by remember { mutableStateOf<Uri?>(null) }
     var backupPasswordDialog by remember { mutableStateOf(false) }
     var backupPasswordForRestore by remember { mutableStateOf(false) }
+    var backupToDrive by remember { mutableStateOf(false) }
     var backupPassword by remember { mutableStateOf("") }
     val driveFolderUri = remember {
         runCatching { Uri.parse(store.backupDriveFolder()) }.getOrNull()?.takeIf { it.toString().isNotBlank() }
@@ -678,7 +680,11 @@ private fun KontoKlarApp() {
             onDeleteTimeEntry = { entry -> timeEntries = timeEntries.filterNot { it.id == entry.id }; store.saveTimeEntries(timeEntries); toast = "Arbeitszeit gelöscht" },
             onDismiss = { projectsOpen = false },
             onSave = { saved -> projects = projects.upsertProject(saved); store.saveProjects(projects); toast = "Projekt gespeichert" },
-            onDelete = { project -> projects = projects.withoutProject(project.id); store.saveProjects(projects); toast = "Projekt gelöscht" }
+            onDelete = { project -> 
+                runCatching { store.deleteProject(project.id) }
+                    .onSuccess { data.reload(); toast = "Projekt gelöscht" }
+                    .onFailure { toast = it.message }
+            }
         )
         if (productEditorOpen) ProductEditorDialog(
             product = editingProduct,
@@ -765,13 +771,14 @@ private fun KontoKlarApp() {
         )
         if (documentsOpen) DataManagementDialog(
             onDismiss = { documentsOpen = false },
-            onExport = { documentsOpen = false; backupPasswordForRestore = false; backupPassword = ""; backupPasswordDialog = true },
+            onExport = { documentsOpen = false; backupToDrive = false; backupPasswordForRestore = false; backupPassword = ""; backupPasswordDialog = true },
             onImport = { documentsOpen = false; backupImportLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")) },
             onDriveExport = {
                 documentsOpen = false
                 backupPasswordForRestore = false
                 backupPassword = ""
-                driveBackupExportLauncher.launch("KontoKlar-Sicherung-" + LocalDate.now() + ".kkbackup")
+                backupToDrive = true
+                backupPasswordDialog = true
             },
             onDelete = { documentsOpen = false; deleteDataConfirmationOpen = true }
         )
@@ -794,22 +801,9 @@ private fun KontoKlarApp() {
                                 deleteAllLocalReceiptFiles(context)
                             }
                         }.onSuccess {
-                            invoices = emptyList()
-                            invoicePayments = emptyList()
-                            expenses = emptyList()
-                            expensePayments = emptyList()
-                            bankTransactions = emptyList()
-                            bankAccounts = emptyList()
-                            bankSecurities = emptyList()
+                            data.reload()
                             liveBankConnections = emptyList()
                             bankInstitutions = emptyList()
-                            customers = emptyList()
-                            offers = emptyList()
-                            products = emptyList()
-                            taxDeadlines = emptyList()
-                            recurringPlans = emptyList()
-                            recurringExpensePlans = emptyList()
-                            profile = BusinessProfile()
                             toast = if (remoteResult?.isFailure == true) {
                                 "Lokale Daten gelöscht; Live-Bankprofil konnte nicht erreicht werden"
                             } else "Alle lokalen Daten wurden gelöscht"
@@ -859,25 +853,17 @@ private fun KontoKlarApp() {
                             val result = runCatching { withContext(Dispatchers.IO) {
                                 restoreBackup(context, source, store, password)
                                 store.migrateMatchedInvoicePayments()
+                                store.migrateMatchedExpensePayments()
                             } }
                             password.fill('\u0000')
+                            data.reload()
                             result.onSuccess {
-                                invoices = store.invoices()
-                                invoicePayments = store.invoicePayments()
-                                expenses = store.expenses()
-                                bankTransactions = store.bankTransactions()
-                                customers = store.customers()
-                                offers = store.offers()
-                                products = store.products()
-                                taxDeadlines = store.taxDeadlines()
-                                recurringPlans = store.recurringInvoicePlans()
-                                profile = store.businessProfile()
                                 toast = "Sicherung erfolgreich wiederhergestellt"
                             }.onFailure { toast = it.message ?: "Sicherung konnte nicht wiederhergestellt werden." }
                         }
                     } else {
                         backupPasswordDialog = false
-                        backupExportLauncher.launch("KontoKlar-Sicherung-${LocalDate.now()}.kkbackup")
+                        (if (backupToDrive) driveBackupExportLauncher else backupExportLauncher).launch("KontoKlar-Sicherung-${LocalDate.now()}.kkbackup")
                     }
                 }) { Text(if (backupPasswordForRestore) "Wiederherstellen" else "Sicherung erstellen", color = if (backupPasswordForRestore) MaterialTheme.colorScheme.error else Forest) }
             },

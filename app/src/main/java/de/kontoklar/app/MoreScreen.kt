@@ -62,8 +62,8 @@ internal fun MoreScreen(profile: BusinessProfile, onOpen: (MenuTarget) -> Unit) 
             item {
                 Heading("Daten")
                 Line("Mit Steuerberater teilen", "", "Rechnungen, Belege und Buchungen als Datei") { onOpen(MenuTarget.Share) }
-                Line(stringResource(R.string.menu_documents), "", "Rechnungen und Belege ansehen") { onOpen(MenuTarget.Documents) }
-                Line(stringResource(R.string.menu_settings), "", listOf(profile.businessName.ifBlank { profile.contactName }, "Profil und Sicherung").filter(String::isNotBlank).joinToString(" · ")) { onOpen(MenuTarget.Settings) }
+                Line(stringResource(R.string.menu_documents), "", "Sichern, wiederherstellen oder löschen") { onOpen(MenuTarget.Documents) }
+                Line(stringResource(R.string.menu_settings), "", listOf(profile.businessName.ifBlank { profile.contactName }, "Absender, Steuern und Bankverbindung").filter(String::isNotBlank).joinToString(" · ")) { onOpen(MenuTarget.Settings) }
             }
             item {
                 Heading("Über KontoKlar")

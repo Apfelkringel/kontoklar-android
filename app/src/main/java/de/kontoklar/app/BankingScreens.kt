@@ -154,6 +154,7 @@ internal fun BankingScreen(
         months.forEach { (month, bookings) ->
             item(key = month) {
                 Heading(monthTitle("$month-01"), "+${formatEuro(bookings.sumOf { it.amountCents.coerceAtLeast(0) })}   −${formatEuro(-bookings.sumOf { it.amountCents.coerceAtMost(0) })}")
+                Note(monthNote(bookings))
             }
             items(bookings, key = BankTransaction::id) { transaction ->
                 Line(
@@ -166,6 +167,12 @@ internal fun BankingScreen(
         if (live != null) item { LiveConnections(live) }
         item { Note("KontoKlar liest nur und bewegt kein Geld. Deine Auszüge bleiben auf diesem Gerät.") }
     }
+}
+
+/** The balance of a month and how often each own label was used in it. */
+internal fun monthNote(bookings: List<BankTransaction>): String {
+    val labels = bookings.filter { it.userClassification.isNotBlank() }.groupingBy(BankTransaction::userClassification).eachCount()
+    return (listOf("Saldo ${signedEuro(bookings.sumOf(BankTransaction::amountCents))}") + labels.entries.sortedByDescending { it.value }.map { "${it.key}: ${it.value}" }).joinToString("\n")
 }
 
 private fun signedEuro(cents: Long) = (if (cents > 0) "+" else "") + formatEuro(cents).replace('-', '−')

@@ -388,7 +388,7 @@ private fun KontoKlarApp() {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(toast) { toast?.let { snackbar.showSnackbar(it); toast = null } }
 
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val wide = LocalConfiguration.current.run { screenWidthDp >= 600 && screenHeightDp >= 480 }
     val twoColumns = LocalConfiguration.current.screenWidthDp >= 840
     val isCurrent = { item: Page -> page == item || (page == Page.Taxes && item == Page.More) }
     val addButton = @Composable {
@@ -417,11 +417,11 @@ private fun KontoKlarApp() {
         floatingActionButton = { if (!wide) addButton() }
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
-            if (wide) NavigationRail(containerColor = Canvas, header = { Box(Modifier.size(56.dp)) { addButton() } }) {
+            if (wide) NavigationRail(containerColor = Canvas, windowInsets = WindowInsets(0), header = { Box(Modifier.size(56.dp)) { addButton() } }) {
                 Page.navigation.forEach { item ->
                     NavigationRailItem(
                         selected = isCurrent(item), onClick = { page = item },
-                        icon = { Icon(item.icon, null) }, label = { Text(stringResource(item.title), fontSize = 12.sp) },
+                        icon = { Icon(item.icon, null) }, label = { Text(stringResource(item.title), fontSize = with(LocalDensity.current) { 12.dp.toSp() }, maxLines = 1, softWrap = false) },
                         colors = NavigationRailItemDefaults.colors(selectedIconColor = Forest, selectedTextColor = Forest, indicatorColor = Mint, unselectedIconColor = Muted, unselectedTextColor = Muted)
                     )
                 }
@@ -1171,7 +1171,7 @@ private fun SupportDialog(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Daten & Synchronisierung", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Rechnungen, Ausgaben, Kunden und Bankimporte werden lokal auf diesem Gerät gespeichert. Für den Gerätewechsel kannst du unter Mehr → Dokumente eine verschlüsselte Sicherung erstellen. Das Sicherungspasswort ist nicht wiederherstellbar.", color = Muted, fontSize = 13.sp)
+                Text("Rechnungen, Ausgaben, Kunden und Bankimporte werden lokal auf diesem Gerät gespeichert. Für den Gerätewechsel kannst du unter Mehr → Datensicherung eine verschlüsselte Sicherung erstellen. Das Sicherungspasswort ist nicht wiederherstellbar.", color = Muted, fontSize = 13.sp)
                 Text("App aktualisieren", color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Unter Mehr siehst du, ob es eine neuere Version gibt. KontoKlar prüft den Download auf Echtheit, danach installiert ihn Android.", color = Muted, fontSize = 13.sp)
                 Text("Rechnungen & Steuern", color = Ink, fontWeight = FontWeight.SemiBold)
@@ -1210,7 +1210,7 @@ private fun DataManagementDialog(
     val actionClose = stringResource(R.string.action_close)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Dokumente & Datensicherung", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text("Datensicherung", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Erstelle eine passwortgeschützte Sicherung mit Rechnungen und datierten Zahlungseingängen, Angeboten, wiederkehrenden Rechnungs- und Ausgabevorlagen, Kunden, Ausgaben, importierten Bankumsätzen, Profilangaben und Belegen. Die Verschlüsselung schützt die Datei auch außerhalb dieses Geräts. Bewahre das Passwort sicher auf – es kann nicht wiederhergestellt werden. Ältere unverschlüsselte ZIP-Sicherungen lassen sich weiterhin importieren.", color = Muted, fontSize = 13.sp)

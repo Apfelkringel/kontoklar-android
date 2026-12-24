@@ -34,12 +34,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
-internal fun taxSentence(report: TaxYearReport): List<Words> =
-    if (report.issuedInvoiceCount == 0 && report.expenseCents == 0L) listOf(Words("Für ${report.year} ist noch nichts erfasst."))
-    else listOf(
+internal fun taxSentence(report: TaxYearReport, cash: RecordedCashYearTotals): List<Words> = when {
+    report.issuedInvoiceCount > 0 || report.expenseCents != 0L -> listOf(
         Words("${report.year} hast du "), Words(formatEuro(report.issuedInvoiceCents), Tone.Good), Words(" in Rechnung gestellt und "),
         Words(formatEuro(report.expenseCents)), Words(" ausgegeben.")
     )
+    cash.receiptCount + cash.expensePaymentCount > 0 -> listOf(Words("Für ${report.year} sind bisher nur Zahlungen erfasst, noch keine Rechnungen oder Belege."))
+    else -> listOf(Words("Für ${report.year} ist noch nichts erfasst."))
+}
 
 @Composable
 internal fun TaxScreen(data: AppState, onSaveDeadlines: (List<TaxDeadline>) -> Unit, onOpenProfile: () -> Unit, onShare: () -> Unit) {
@@ -55,7 +57,7 @@ internal fun TaxScreen(data: AppState, onSaveDeadlines: (List<TaxDeadline>) -> U
     LazyColumn(contentPadding = PagePadding) {
         item {
             YearHeading("Dein Steuerjahr $year", year) { year = it }
-            Sentence(taxSentence(report))
+            Sentence(taxSentence(report, cash))
         }
         item {
             Button(onClick = onShare, Modifier.fillMaxWidth()) { Text("Mit Steuerberater teilen") }
@@ -95,7 +97,7 @@ internal fun TaxScreen(data: AppState, onSaveDeadlines: (List<TaxDeadline>) -> U
             if (undatedReceiptsCents > 0) Line("Eingänge ohne Zahlungsdatum, alle Jahre", formatEuro(undatedReceiptsCents))
             if (expensesWithoutPayment > 0) Line("Ausgaben ohne erfasste Zahlung", "$expensesWithoutPayment")
         }
-        if (report.expenseByCategory.isNotEmpty()) item {
+        if (report.expenseByCategory.isNotEmpty() || cashByCategory.isNotEmpty()) item {
             Heading("Ausgaben nach Kategorie")
             report.expenseByCategory.forEach { total ->
                 val paid = cashByCategory.firstOrNull { it.category == total.category }

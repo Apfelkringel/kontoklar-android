@@ -68,6 +68,7 @@ internal fun OverviewScreen(
             Heading("Vermögen", "Stand des letzten Abrufs")
             Line("Konten", formatEuro(totals.accountBalanceMinor), onClick = { onOpen(TodoTarget.Banking) })
             Line("Depot", formatEuro(totals.portfolioValueMinor), onClick = { onOpen(TodoTarget.Banking) })
+            if (hasForeignCurrency(data.bankAccounts, data.bankSecurities)) Note("Werte in anderen Währungen sind hier nicht enthalten.")
         }
         if (recent.isNotEmpty()) item { Heading("Letzte Aktivitäten") }
         items(recent) { entry ->

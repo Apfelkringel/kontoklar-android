@@ -856,8 +856,8 @@ private fun KontoKlarApp() {
                                 store.migrateMatchedExpensePayments()
                             } }
                             password.fill('\u0000')
+                            data.reload()
                             result.onSuccess {
-                                data.reload()
                                 toast = "Sicherung erfolgreich wiederhergestellt"
                             }.onFailure { toast = it.message ?: "Sicherung konnte nicht wiederhergestellt werden." }
                         }

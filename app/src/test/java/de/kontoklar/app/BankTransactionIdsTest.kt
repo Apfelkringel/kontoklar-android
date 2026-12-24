@@ -62,4 +62,9 @@ class BankTransactionIdsTest {
             </Stmt></BkToCstmrStmt></Document>
         """)
     )
+
+    @Test fun comdirectReportIdsWithoutReferenceStayTheSame() = assertEquals(
+        "3cbdb06b45da26bde39d534e3049f0047f735b007e830e281bd29d3e19cc3ce0",
+        StatementIds().comdirect("DE02200411110123456789", "2026-09-30", 123, "", "Zinsen")
+    )
 }

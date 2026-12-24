@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +49,7 @@ import java.io.File
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
+    private val comdirect by viewModels<ComdirectSession>()
     var resumeVersion by mutableIntStateOf(0)
         private set
     var sharedBankStatementUri by mutableStateOf<Uri?>(null)
@@ -56,7 +58,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sharedBankStatementUri = intent.bankStatementUri()
-        setContent { KontoKlarTheme { KontoKlarApp() } }
+        setContent { KontoKlarTheme { KontoKlarApp(comdirect) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -101,7 +103,7 @@ private fun <T : android.os.Parcelable> Intent.getParcelableExtraCompat(key: Str
     if (Build.VERSION.SDK_INT >= 33) getParcelableExtra(key, android.os.Parcelable::class.java) as? T else getParcelableExtra(key)
 
 @Composable
-private fun KontoKlarApp() {
+private fun KontoKlarApp(comdirect: ComdirectSession) {
     val context = LocalContext.current
     val resumeVersion = (context as? MainActivity)?.resumeVersion ?: 0
     val store = remember { LocalData(context) }
@@ -233,8 +235,7 @@ private fun KontoKlarApp() {
                         ?: error("Der Kontoauszug kann nicht gelesen werden.")
                 }
             }.onSuccess { statement ->
-                val existingIds = bankTransactions.mapTo(hashSetOf(), BankTransaction::id)
-                val newTransactions = statement.transactions.filterNot { it.id in existingIds }
+                val newTransactions = newBookings(bankTransactions, statement.transactions)
                 if (statement.securities.isNotEmpty()) {
                     val localAccount = BankAccountSummary(
                         id = LOCAL_TRADE_REPUBLIC_ACCOUNT_ID,
@@ -305,14 +306,17 @@ private fun KontoKlarApp() {
     LaunchedEffect(taxDeadlines, resumeVersion) { withContext(Dispatchers.Default) { TaxDeadlineReminderScheduler.reconcile(context, taxDeadlines) } }
 
     fun persistBankSnapshot(snapshot: LiveBankSnapshot): Int {
-        val known = bankTransactions.mapTo(hashSetOf(), BankTransaction::id)
-        val fresh = snapshot.transactions.filterNot { it.id in known }
-        bankTransactions = fresh + bankTransactions
-        if (fresh.isNotEmpty()) store.saveBankTransactions(bankTransactions)
-        bankAccounts = bankAccounts.filterNot { it.connectionId == snapshot.connection.id } + snapshot.accounts
-        bankSecurities = bankSecurities.filterNot { it.connectionId == snapshot.connection.id } + snapshot.securities
-        store.saveBankAccounts(bankAccounts)
-        store.saveBankSecurities(bankSecurities)
+        val fresh = newBookings(bankTransactions, snapshot.transactions)
+        val merged = fresh + bankTransactions
+        // Saved before shown, so a failed save can be repeated without losing the new bookings.
+        if (fresh.isNotEmpty()) store.saveBankTransactions(merged)
+        bankTransactions = merged
+        val accounts = bankAccounts.filterNot { it.connectionId == snapshot.connection.id } + snapshot.accounts
+        store.saveBankAccounts(accounts)
+        bankAccounts = accounts
+        val securities = bankSecurities.filterNot { it.connectionId == snapshot.connection.id } + snapshot.securities
+        store.saveBankSecurities(securities)
+        bankSecurities = securities
         liveBankConnections = liveBankConnections.map { if (it.id == snapshot.connection.id) snapshot.connection else it }
         return fresh.size
     }
@@ -384,6 +388,30 @@ private fun KontoKlarApp() {
         runCatching { shareBookkeepingCsv(context, invoices, expenses, bankTransactions, invoicePayments, expensePayments, projects, timeEntries) }
             .onFailure { toast = it.message ?: "Export konnte nicht erstellt werden." }
     }
+    val comdirectCredentials = remember { ComdirectCredentialStore(context) }
+    if (comdirect.open) ComdirectDialog(
+        session = comdirect,
+        credentialStore = comdirectCredentials,
+        hasAccounts = bankAccounts.any { it.connectionId == COMDIRECT_CONNECTION_ID },
+        onSnapshot = { snapshot ->
+            toast = "${persistBankSnapshot(snapshot)} neue Umsätze von comdirect geladen"
+        },
+        onOpenApiPage = {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.comdirect.de/cms/kontakt-zugaenge-api.html")))
+            }.onFailure { toast = "Die comdirect-API-Seite konnte nicht geöffnet werden." }
+        },
+        onForget = {
+            runCatching { comdirectCredentials.delete() }.onSuccess {
+                comdirect.close()
+                bankAccounts = bankAccounts.filterNot { it.connectionId == COMDIRECT_CONNECTION_ID }
+                bankSecurities = bankSecurities.filterNot { it.connectionId == COMDIRECT_CONNECTION_ID }
+                store.saveBankAccounts(bankAccounts)
+                store.saveBankSecurities(bankSecurities)
+                toast = "comdirect entfernt. Geladene Umsätze bleiben erhalten."
+            }.onFailure { toast = it.message }
+        }
+    )
     val update = rememberAppUpdate(resumeVersion)
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(toast) { toast?.let { snackbar.showSnackbar(it); toast = null } }
@@ -583,8 +611,8 @@ private fun KontoKlarApp() {
                                         withContext(Dispatchers.IO) { liveBanking.deleteProviderProfile() }
                                     }.onSuccess {
                                         liveBankConnections = emptyList()
-                                        bankAccounts = bankAccounts.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
-                                        bankSecurities = bankSecurities.filter { it.connectionId == LOCAL_TRADE_REPUBLIC_CONNECTION_ID }
+                                        bankAccounts = bankAccounts.filter { it.connectionId in setOf(LOCAL_TRADE_REPUBLIC_CONNECTION_ID, COMDIRECT_CONNECTION_ID) }
+                                        bankSecurities = bankSecurities.filter { it.connectionId in setOf(LOCAL_TRADE_REPUBLIC_CONNECTION_ID, COMDIRECT_CONNECTION_ID) }
                                         store.saveBankAccounts(bankAccounts)
                                         store.saveBankSecurities(bankSecurities)
                                         bankingMessage = "Anbieterprofil und Bankfreigaben gelöscht. Lokal importierte Umsätze bleiben erhalten."
@@ -593,6 +621,7 @@ private fun KontoKlarApp() {
                                 }
                             }
                         ),
+                        onConnectComdirect = { comdirect.open = true },
                         onImportStatement = { bankStatementImportLauncher.launch(arrayOf("application/pdf", "application/xml", "text/xml", "application/camt.053+xml", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "*/*")) },
                         onOpenUrl = { url ->
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }

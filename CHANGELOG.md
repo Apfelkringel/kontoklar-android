@@ -2,6 +2,11 @@
 
 Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgestellt; die App lädt Updates direkt aus dem öffentlichen GitHub-Release und verifiziert SHA-256, Paket-ID, Versionscode und Signaturzertifikat, bevor sie Android den Paketinstaller anzeigt.
 
+## Unveröffentlicht
+
+- comdirect-Konten und -Depots lassen sich direkt in der App abrufen, mit eigenen API-Zugangsdaten und TAN-Freigabe. PIN und TAN werden nicht gespeichert.
+- Dieselbe comdirect-Buchung aus CSV, Finanzreport und direktem Abruf erscheint nur einmal, wenn sie die Referenz der Bank enthält. Im Zweifel bleibt sie doppelt stehen, statt zu fehlen.
+
 ## v0.88.0 – 24.12.2026
 
 - Updates lassen sich in der App laden. Bisher brach jeder Download mit einer Fehlermeldung ab.

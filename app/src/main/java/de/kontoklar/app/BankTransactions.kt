@@ -64,6 +64,45 @@ internal fun importResultText(statement: ParsedBankStatement, newTransactions: I
     }
 }
 
+/**
+ * The bookings of [incoming] that are not in [known] yet. comdirect's CSV, Finanzreport and API describe the same
+ * booking differently, so there the bank's reference decides, and without one the account, day, amount and partner
+ * together. Anything less certain is kept, because a duplicate is visible and a lost booking is not.
+ */
+internal fun newBookings(known: List<BankTransaction>, incoming: List<BankTransaction>): List<BankTransaction> {
+    val knownIds = known.mapTo(hashSetOf(), BankTransaction::id)
+    val incomingIds = incoming.mapTo(hashSetOf(), BankTransaction::id)
+    val fresh = incoming.filterNot { it.id in knownIds }.toMutableList()
+    val open = known.filterNot { it.id in incomingIds }.toMutableList()
+
+    // Each known booking stands for one new booking at most, so a second equal payment is kept.
+    fun dropKnown(key: (BankTransaction) -> Any?, same: (BankTransaction, BankTransaction) -> Boolean) {
+        val candidates = open.filter { key(it) != null }.groupByTo(hashMapOf()) { key(it) }
+        val used = hashSetOf<String>()
+        fresh.removeAll { new ->
+            val equal = key(new)?.let(candidates::get) ?: return@removeAll false
+            val at = equal.indexOfFirst { same(it, new) }
+            if (at >= 0) used += equal.removeAt(at).id
+            at >= 0
+        }
+        open.removeAll { it.id in used }
+    }
+    dropKnown({ booking -> comdirectReference(booking)?.let { it to booking.amountCents } }) { a, b ->
+        a.accountIban == b.accountIban || a.accountIban.isBlank() || b.accountIban.isBlank()
+    }
+    // All comdirect bank codes start with 200411.
+    dropKnown({ if (it.accountIban.startsWith("200411", 4)) listOf(it.accountIban, it.date, it.amountCents, it.counterparty.lowercase()) else null }) { a, b ->
+        comdirectReference(a) == null || comdirectReference(b) == null
+    }
+    return fresh
+}
+
+private val comdirectReferenceFormat = Regex("[A-Z0-9]{9,24}/\\d+")
+private val comdirectCsvReference = Regex("\\bRef\\. ([A-Z0-9]{9,24}/\\d+)")
+
+private fun comdirectReference(booking: BankTransaction): String? =
+    booking.reference.takeIf(comdirectReferenceFormat::matches) ?: comdirectCsvReference.find(booking.description)?.groupValues?.get(1)
+
 private const val MAX_CAMT_BYTES = 20L * 1024 * 1024
 private const val CAMT_ENTRY_LIMIT = 50_000
 

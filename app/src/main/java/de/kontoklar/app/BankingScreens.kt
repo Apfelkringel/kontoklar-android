@@ -73,6 +73,7 @@ internal fun BankingScreen(
     matches: BankMatches,
     live: LiveBankingUi?,
     onImportStatement: () -> Unit,
+    onConnectComdirect: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onMatchInvoice: (BankTransaction, Invoice) -> Unit,
     onMatchExpense: (BankTransaction, Expense) -> Unit,
@@ -130,6 +131,7 @@ internal fun BankingScreen(
             Sentence(bankingSentence(transactions, matches))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onImportStatement) { Text("Kontoauszug importieren") }
+                OutlinedButton(onClick = onConnectComdirect) { Text("comdirect direkt abrufen") }
                 TextButton(onClick = { guideOpen = true }) { Text("Anleitung") }
             }
         }
@@ -243,11 +245,11 @@ private fun StatementGuide(onDismiss: () -> Unit, onOpenUrl: (String) -> Unit) =
     text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             GuideStep("C24", "Im Webbanking den Kontoauszug als CSV, Excel oder PDF exportieren.", "C24-Hinweise öffnen") { onOpenUrl("https://hilfe.c24.de/hc/de/articles/360017014279-Wie-ist-PSD2-bei-der-C24-Bank-umgesetzt") }
-            GuideStep("comdirect", "Umsätze als CSV exportieren oder den Finanzreport als PDF laden.", "comdirect-Seite öffnen") { onOpenUrl("https://www.comdirect.de/cms/kontakt-zugaenge-api.html") }
+            GuideStep("comdirect", "Umsätze als CSV exportieren oder den Finanzreport als PDF laden. Oder das Konto auf der Bankseite direkt abrufen.", null) {}
             GuideStep("Trade Republic", "In der App den Transaktionsexport oder den Kontoauszug als PDF laden.", "Trade-Republic-Hilfe öffnen") { onOpenUrl("https://support.traderepublic.com/de-de/267") }
             GuideStep("Fehlt der Export bei Trade Republic?", "Das kostenlose Programm pytr erzeugt am Computer eine passende CSV-Datei.", "pytr öffnen") { onOpenUrl("https://github.com/pytr-org/pytr") }
             GuideStep("Andere Banken", "CAMT.053, MT940 und die CSV-Dateien von ING, DKB und N26 funktionieren ebenfalls.", null) {}
-            Text("KontoKlar fragt nie nach PIN oder TAN.", color = Muted, fontSize = 13.sp)
+            Text("Für den Import braucht KontoKlar weder PIN noch TAN.", color = Muted, fontSize = 13.sp)
         }
     },
     confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } }

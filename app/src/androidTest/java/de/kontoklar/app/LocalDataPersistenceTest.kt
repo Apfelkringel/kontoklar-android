@@ -78,6 +78,22 @@ class LocalDataPersistenceTest {
         assertEquals(listOf(1_000L), store.expensePayments().map { it.amountCents })
     }
 
+    @Test fun backupsWithAnExplicitlyEmptyBankTransactionRestore() {
+        store.recordInvoicePayment(invoice.id, 2_000, LocalDate.parse("2026-12-01"))
+        store.recordExpensePayment(expense.id, 1_000, LocalDate.parse("2026-12-03"))
+        val invoicePayments = store.invoicePayments()
+        val expensePayments = store.expensePayments()
+        val backup = JSONObject(store.exportSnapshot().toString())
+        listOf("invoicePayments", "expensePayments").forEach { backup.getJSONArray(it).put(JSONObject.NULL).getJSONObject(0).put("bankTransactionId", JSONObject.NULL) }
+
+        store.restoreSnapshot(backup)
+
+        assertEquals(invoicePayments, store.invoicePayments())
+        assertEquals(expensePayments, store.expensePayments())
+        assertEquals(1, store.exportSnapshot().getJSONArray("invoicePayments").length())
+        assertEquals(1, store.exportSnapshot().getJSONArray("expensePayments").length())
+    }
+
     @Test fun deletingAProjectKeepsBackupsRestorable() {
         val project = Project(id = "project-1", name = "Website")
         store.saveProjects(listOf(project, Project(id = "project-2", name = "Shop")))

@@ -43,21 +43,21 @@ class BankTransactionsTest {
     @Test fun createsOnlyUnambiguousSuggestionsAndNeverMatchesDebits() {
         val invoice = Invoice(number = "RE-2026-0042", customer = "Musterkunde GmbH", description = "Leistung", amountCents = 11900, status = "Versendet")
         val transaction = parseCamt053(ByteArrayInputStream(statement.toByteArray())).transactions.first { it.amountCents > 0 }
-        assertEquals(invoice, suggestInvoiceMatch(transaction, listOf(invoice)))
-        assertNull(suggestInvoiceMatch(transaction.copy(matchedInvoiceId = "already-matched"), listOf(invoice)))
-        assertNull(suggestInvoiceMatch(transaction.copy(amountCents = -11900), listOf(invoice)))
+        assertEquals(invoice, InvoiceMatcher(listOf(invoice)).match(transaction))
+        assertNull(InvoiceMatcher(listOf(invoice)).match(transaction.copy(matchedInvoiceId = "already-matched")))
+        assertNull(InvoiceMatcher(listOf(invoice)).match(transaction.copy(amountCents = -11900)))
         val competing = invoice.copy(id = "another", customer = "Other customer")
-        assertNull(suggestInvoiceMatch(transaction.copy(description = "", reference = "", counterparty = "Unknown"), listOf(invoice, competing)))
+        assertNull(InvoiceMatcher(listOf(invoice, competing)).match(transaction.copy(description = "", reference = "", counterparty = "Unknown")))
     }
 
     @Test fun incomingTransferCanMatchPartialInvoiceRemainderAndPaymentIsCapped() {
         val invoice = Invoice(number = "RE-42", customer = "Musterkunde GmbH", description = "Leistung", amountCents = 11900, paidCents = 3000, status = "Teilbezahlt")
         val transaction = parseCamt053(ByteArrayInputStream(statement.toByteArray())).transactions.first { it.amountCents > 0 }
 
-        assertEquals(invoice, suggestInvoiceMatch(transaction.copy(amountCents = 4_000), listOf(invoice)))
+        assertEquals(invoice, InvoiceMatcher(listOf(invoice)).match(transaction.copy(amountCents = 4_000)))
         assertEquals(4_900L, invoiceOutstandingCents(applyInvoicePayment(invoice, 4_000)))
         assertEquals("Bezahlt", applyInvoicePayment(invoice, 8_900).status)
-        assertNull(suggestInvoiceMatch(transaction.copy(amountCents = 9_000), listOf(invoice)))
+        assertNull(InvoiceMatcher(listOf(invoice)).match(transaction.copy(amountCents = 9_000)))
         assertTrue(runCatching { applyInvoicePayment(invoice, 9_000) }.isFailure)
     }
 
@@ -66,12 +66,13 @@ class BankTransactionsTest {
         val expense = Expense(id = "expense-1", merchant = "BueroPartner", category = "Büro", amountCents = 1995, date = "2026-09-15")
         val competing = expense.copy(id = "expense-2", merchant = "Other Merchant")
 
-        assertEquals(expense, suggestExpenseMatch(debit, listOf(expense)))
-        assertEquals(expense, suggestExpenseMatch(debit, listOf(expense, competing)))
-        assertNull(suggestExpenseMatch(debit, listOf(expense), listOf(debit.copy(id = "other", matchedExpenseId = expense.id))))
-        assertNull(suggestExpenseMatch(debit.copy(matchedExpenseId = expense.id), listOf(expense)))
-        assertNull(suggestExpenseMatch(debit.copy(amountCents = -1994), listOf(expense)))
-        assertNull(suggestExpenseMatch(debit.copy(counterparty = "Unknown", description = "", reference = ""), listOf(expense, competing)))
+        assertEquals(expense, ExpenseMatcher(listOf(expense)).match(debit))
+        assertEquals(expense, ExpenseMatcher(listOf(expense, competing)).match(debit))
+        assertNull(ExpenseMatcher(listOf(expense), listOf(debit.copy(id = "other", matchedExpenseId = expense.id))).match(debit))
+        assertNull(ExpenseMatcher(listOf(expense)).match(debit.copy(matchedExpenseId = expense.id)))
+        assertNull(ExpenseMatcher(listOf(expense)).match(debit.copy(amountCents = -1994)))
+        assertNull(ExpenseMatcher(listOf(expense), payments = listOf(ExpensePayment(expenseId = expense.id, amountCents = 1995, date = "2026-09-15"))).match(debit))
+        assertNull(ExpenseMatcher(listOf(expense, competing)).match(debit.copy(counterparty = "Unknown", description = "", reference = "")))
     }
 
     @Test fun rejectsDoctypeAndUnsupportedCurrencies() {
@@ -108,9 +109,9 @@ class BankTransactionsTest {
         val invoice = Invoice(number = "RE-1", customer = "Musterkunde GmbH", description = "Leistung", amountCents = 11900, status = "Versendet")
         val credit = BankTransaction("1", "", "2026-09-14", "Finanzamt", "Erstattung", 5_000, "")
 
-        assertNull(suggestInvoiceMatch(credit, listOf(invoice)))
-        assertEquals(invoice, suggestInvoiceMatch(credit.copy(amountCents = 11900), listOf(invoice)))
-        assertEquals(invoice, suggestInvoiceMatch(credit.copy(description = "Zahlung RE-1."), listOf(invoice)))
-        assertNull(suggestInvoiceMatch(credit.copy(description = "Zahlung RE-10"), listOf(invoice)))
+        assertNull(InvoiceMatcher(listOf(invoice)).match(credit))
+        assertEquals(invoice, InvoiceMatcher(listOf(invoice)).match(credit.copy(amountCents = 11900)))
+        assertEquals(invoice, InvoiceMatcher(listOf(invoice)).match(credit.copy(description = "Zahlung RE-1.")))
+        assertNull(InvoiceMatcher(listOf(invoice)).match(credit.copy(description = "Zahlung RE-10")))
     }
 }

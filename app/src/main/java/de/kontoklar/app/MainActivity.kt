@@ -78,8 +78,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeVersion++
-        InvoiceReminderScheduler.reconcile(this, LocalData(this).invoices())
-        TaxDeadlineReminderScheduler.reconcile(this, LocalData(this).taxDeadlines())
     }
 }
 
@@ -315,8 +313,8 @@ private fun KontoKlarApp() {
             TaxDeadlineReminderScheduler.reconcile(context, store.taxDeadlines())
         } else toast = "Rechnungs- und Fristerinnerungen sind aus. Du kannst Mitteilungen später in den Android-Einstellungen erlauben."
     }
-    LaunchedEffect(invoices) { InvoiceReminderScheduler.reconcile(context, invoices) }
-    LaunchedEffect(taxDeadlines) { TaxDeadlineReminderScheduler.reconcile(context, taxDeadlines) }
+    LaunchedEffect(invoices, resumeVersion) { withContext(Dispatchers.Default) { InvoiceReminderScheduler.reconcile(context, invoices) } }
+    LaunchedEffect(taxDeadlines, resumeVersion) { withContext(Dispatchers.Default) { TaxDeadlineReminderScheduler.reconcile(context, taxDeadlines) } }
 
     fun persistBankSnapshot(snapshot: LiveBankSnapshot): Int {
         val known = bankTransactions.mapTo(hashSetOf(), BankTransaction::id)
@@ -393,6 +391,7 @@ private fun KontoKlarApp() {
             }
         }
     }
+    val matches = remember(bankTransactions, invoices, expenses, expensePayments) { BankMatches.find(bankTransactions, invoices, expenses, expensePayments) }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(toast) { toast?.let { snackbar.showSnackbar(it); toast = null } }
 
@@ -473,6 +472,7 @@ private fun KontoKlarApp() {
                     securities = bankSecurities,
                     invoices = invoices,
                     expenses = expenses,
+                    matches = matches,
                     bankingConfigured = liveBanking.isConfigured,
                     institutions = bankInstitutions,
                     connections = liveBankConnections,

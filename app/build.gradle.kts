@@ -54,10 +54,16 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            ndk { abiFilters += (providers.gradleProperty("KONTOKLAR_ABIS").orNull ?: "arm64-v8a,armeabi-v7a").split(",") }
             signingConfig = signingConfigs.getByName("release")
         }
     }
+
+    // BouncyCastle ships 9 MB of tables for post-quantum signatures. PDF files never use them.
+    packaging { resources.excludes += "org/bouncycastle/pqc/**" }
 
     buildFeatures {
         compose = true
@@ -78,9 +84,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.google.mlkit:text-recognition:16.0.1")
-    implementation("net.sf.kxml:kxml2:2.3.0")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

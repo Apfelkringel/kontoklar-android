@@ -32,7 +32,7 @@ object InvoiceReminderScheduler {
         (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    fun schedule(context: Context, invoice: Invoice, force: Boolean = false) {
+    @Synchronized fun schedule(context: Context, invoice: Invoice, force: Boolean = false) {
         if (invoice.status == "Entwurf" || invoiceOutstandingCents(invoice) == 0L) {
             cancel(context, invoice.id)
             return
@@ -63,21 +63,23 @@ object InvoiceReminderScheduler {
         updateScheduledIds(context, invoice.id, include = true)
     }
 
-    fun cancel(context: Context, invoiceId: String) {
+    @Synchronized fun cancel(context: Context, invoiceId: String) {
         cancelAlarm(context, invoiceId)
         NotificationManagerCompat.from(context).cancel(notificationId(invoiceId))
         preferences(context).edit().remove("notified_$invoiceId").remove("scheduled_$invoiceId").apply()
         updateScheduledIds(context, invoiceId, include = false)
     }
 
-    fun reconcile(context: Context, invoices: List<Invoice>, forceSchedule: Boolean = false) {
+    @Synchronized fun reconcile(context: Context, invoices: List<Invoice>, forceSchedule: Boolean = false) {
         val activeIds = invoices.filter { it.status != "Entwurf" && invoiceOutstandingCents(it) > 0 }.mapTo(mutableSetOf()) { it.id }
-        val removedIds = preferences(context).getStringSet("scheduled_invoice_ids", emptySet()).orEmpty().toSet() - activeIds
-        removedIds.forEach { cancel(context, it) }
-        invoices.forEach { invoice ->
-            if (invoice.id in activeIds) schedule(context, invoice, forceSchedule) else cancel(context, invoice.id)
-        }
+        (remindedIds(context) - activeIds).forEach { cancel(context, it) }
+        invoices.filter { it.id in activeIds }.forEach { schedule(context, it, forceSchedule) }
     }
+
+    /** Every invoice with a planned or shown reminder. All others have nothing to cancel. */
+    private fun remindedIds(context: Context): Set<String> =
+        (preferences(context).all.keys - "scheduled_invoice_ids").mapTo(mutableSetOf()) { it.removePrefix("scheduled_").removePrefix("notified_") } +
+            preferences(context).getStringSet("scheduled_invoice_ids", emptySet()).orEmpty()
 
     private fun cancelAlarm(context: Context, invoiceId: String) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -102,12 +104,12 @@ object InvoiceReminderScheduler {
         return PendingIntent.getBroadcast(context, invoiceId.hashCode(), intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    internal fun markNotified(context: Context, invoiceId: String, dueDate: String) {
+    @Synchronized internal fun markNotified(context: Context, invoiceId: String, dueDate: String) {
         preferences(context).edit().putString("notified_$invoiceId", dueDate).remove("scheduled_$invoiceId").apply()
         updateScheduledIds(context, invoiceId, include = false)
     }
 
-    internal fun alarmUnavailable(context: Context, invoiceId: String) {
+    @Synchronized internal fun alarmUnavailable(context: Context, invoiceId: String) {
         preferences(context).edit().remove("scheduled_$invoiceId").apply()
         updateScheduledIds(context, invoiceId, include = false)
     }

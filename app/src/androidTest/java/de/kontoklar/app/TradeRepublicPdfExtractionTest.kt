@@ -5,6 +5,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -14,7 +16,14 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class TradeRepublicPdfExtractionTest {
-    @Test fun extractsAndImportsStatementRowsFromAnActualPdf() {
+    @Test fun extractsAndImportsStatementRowsFromAnActualPdf() = assertStatementIsRead(keyLength = null)
+
+    /** Banks lock statements against editing. They open without a password but are encrypted. */
+    @Test fun readsAStatementLockedWith128Bit() = assertStatementIsRead(keyLength = 128)
+
+    @Test fun readsAStatementLockedWith256Bit() = assertStatementIsRead(keyLength = 256)
+
+    private fun assertStatementIsRead(keyLength: Int?) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         initializePdfBoxIfNeeded(context)
         val pdf = ByteArrayOutputStream()
@@ -36,6 +45,12 @@ class TradeRepublicPdfExtractionTest {
                     stream.showText(line)
                 }
                 stream.endText()
+            }
+            keyLength?.let {
+                document.protect(StandardProtectionPolicy("owner", "", AccessPermission()).apply {
+                    encryptionKeyLength = it
+                    isPreferAES = true
+                })
             }
             document.save(pdf)
         }

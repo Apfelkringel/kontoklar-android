@@ -1,6 +1,7 @@
 package de.kontoklar.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The same comdirect booking reaches the app as CSV, as Finanzreport and from the API, each with its own id. */
@@ -12,27 +13,50 @@ class NewBookingsTest {
 
     private fun added(known: List<BankTransaction>, incoming: List<BankTransaction>) = newBookings(known, incoming).map { it.id }
 
+    private val r1 = "AB1C23DE4FGH56IJ/1"
+    private val r12 = "AB1C23DE4FGH56IJ/12"
+
     @Test fun theReferenceInTheCsvTextNamesTheBooking() {
-        val csv = booking("csv", iban = "", day = 14, partner = "Stadtwerke AG", text = "Lastschrift · Auftraggeber: Stadtwerke AG Buchungstext: Abschlag Ref. ABC/1")
-        val api = listOf(booking("a", reference = "ABC/1"), booking("b", reference = "ABC/12"))
-        assertEquals(listOf("b"), added(listOf(csv), api))
-        assertEquals("the other way round", emptyList<String>(), added(api, listOf(csv)))
+        val csv = booking("csv", iban = "", day = 14, partner = "Stadtwerke AG", text = "Lastschrift · Auftraggeber: Stadtwerke AG Buchungstext: Abschlag Ref. $r1")
+        for (account in listOf(giro, "")) {
+            val api = listOf(booking("a", iban = account, reference = r12), booking("b", iban = account, reference = r1))
+            assertEquals(listOf("a"), added(listOf(csv), api))
+            assertEquals("the other way round", emptyList<String>(), added(api, listOf(csv)))
+        }
     }
 
     @Test fun withoutReferenceEachKnownBookingStandsForOneNewBooking() {
-        val known = listOf(booking("csv", iban = "", partner = "Bäcker"))
-        assertEquals(listOf("shop"), added(known, listOf(booking("shop"), booking("baker", partner = "BÄCKER"))))
-        assertEquals(listOf("second"), added(listOf(booking("report", text = "Zinsen")), listOf(booking("first", partner = "Zins"), booking("second", partner = "Zins"))))
+        val report = listOf(booking("report", partner = "Zinsen"))
+        assertEquals(listOf("second"), added(report, listOf(booking("first", partner = "Zins"), booking("second", partner = "Zins"))))
+        assertEquals("a booking with its own reference is new", listOf("kiosk"),
+            added(report, listOf(booking("kiosk", partner = "Kiosk", reference = r1), booking("interest", partner = "Zins"))))
+        assertEquals("the partner decides first", listOf("shop"),
+            added(listOf(booking("baker", partner = "Bäcker")), listOf(booking("shop"), booking("api", partner = "BÄCKER", reference = r1))))
+        assertEquals(emptyList<String>(), added(report, listOf(booking("api", partner = "Zins", reference = r1))))
     }
 
     @Test fun differentPaymentsStay() {
-        val known = listOf(booking("known", reference = "R/1"))
+        val known = listOf(booking("known", reference = r1))
         val incoming = listOf(
-            booking("otherReference", reference = "R/2"), booking("otherDay", day = 16),
+            booking("otherReference", reference = r12), booking("otherDay", day = 16),
             booking("otherAmount", cents = -1_001), booking("otherAccount", iban = "DE02200411110999999999")
         )
         assertEquals(incoming.map { it.id }, added(known, incoming))
-        assertEquals("nothing in common but day and amount", listOf("new"), added(listOf(booking("csv", iban = "", partner = "Bäcker")), listOf(booking("new"))))
+    }
+
+    /** Statements of other banks and of cards come without an account, so the same shop on the same day proves nothing. */
+    @Test fun bookingsWithoutAccountNeedTheReference() {
+        assertEquals(listOf("api"), added(listOf(booking("card", iban = "")), listOf(booking("api", reference = r1))))
+        assertEquals("a repeated reference of another bank is no proof", listOf("october"),
+            added(listOf(booking("september", iban = "", reference = "RENT")), listOf(booking("october", iban = "", day = 30, reference = "RENT"))))
+    }
+
+    @Test fun thousandsOfBookingsStayFast() {
+        val known = List(20_000) { booking("known$it", day = it % 28 + 1, text = "Kartenzahlung") }
+        val incoming = List(20_000) { booking("new$it", day = it % 28 + 1, text = "Kartenzahlung") }
+        val start = System.nanoTime()
+        assertEquals(emptyList<String>(), added(known, incoming))
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000)
     }
 
     @Test fun aKnownIdIsNotUsedForAnotherBooking() {

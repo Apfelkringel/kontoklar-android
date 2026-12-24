@@ -26,12 +26,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import java.util.Base64
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -76,20 +74,18 @@ internal class ComdirectSession(private val client: ComdirectClient) : ViewModel
     var message by mutableStateOf<String?>(null)
         private set
 
+    /** Not cancelled with the ViewModel: a request that is under way ends and is then signed out at the bank. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var cleared = false
+
     fun signIn(credentials: ComdirectCredentials, accessNumber: String, pin: String, store: ComdirectCredentialStore) = work {
-        login = withContext(Dispatchers.IO) { client.start(credentials, accessNumber, pin).also { if (!isActive) client.signOut(it) } }
+        login = withContext(Dispatchers.IO) { client.start(credentials, accessNumber, pin) }
         store.save(credentials)
     }
 
     fun download(tan: String) = work {
         val current = login ?: return@work
-        snapshot = withContext(Dispatchers.IO) {
-            try {
-                client.finish(current, tan)
-            } finally {
-                if (!isActive) client.signOut(current)
-            }
-        }
+        snapshot = withContext(Dispatchers.IO) { client.finish(current, tan) }
     }
 
     /** Hands the loaded data over and closes. After a failed save the data stays here for another try. */
@@ -108,30 +104,28 @@ internal class ComdirectSession(private val client: ComdirectClient) : ViewModel
         message = null
     }
 
-    /** A running request signs out by itself when it ends. */
     override fun onCleared() {
+        cleared = true
         if (!busy) signOut()
     }
 
-    /** Outlives this ViewModel, whose own scope is already cancelled when the app closes. */
     private fun signOut() {
         val current = login ?: return
-        CoroutineScope(Dispatchers.IO).launch { client.signOut(current) }
+        scope.launch(Dispatchers.IO) { client.signOut(current) }
     }
 
     private fun work(action: suspend () -> Unit) {
         if (busy) return
         busy = true
         message = null
-        viewModelScope.launch {
+        scope.launch {
             try {
                 action()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (error: Exception) {
                 message = error.message ?: "comdirect ist gerade nicht erreichbar."
             } finally {
                 busy = false
+                if (cleared) signOut()
             }
         }
     }

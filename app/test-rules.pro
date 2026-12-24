@@ -1,0 +1,5 @@
+-dontobfuscate
+-dontshrink
+-dontoptimize
+-dontwarn **
+-ignorewarnings

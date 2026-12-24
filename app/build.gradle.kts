@@ -52,11 +52,14 @@ android {
         buildConfigField("String", "BANKING_API_BASE_URL", "\"$bankingApiBaseUrl\"")
     }
 
+    testBuildType = "release"
+
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            testProguardFile("test-rules.pro")
             ndk { abiFilters += (providers.gradleProperty("KONTOKLAR_ABIS").orNull ?: "arm64-v8a,armeabi-v7a").split(",") }
             signingConfig = signingConfigs.getByName("release")
         }
@@ -90,6 +93,6 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    implementation("androidx.compose.ui:ui-test-manifest")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

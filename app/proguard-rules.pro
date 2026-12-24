@@ -7,3 +7,11 @@
 -keep class org.bouncycastle.jce.provider.** { *; }
 -dontwarn com.gemalto.jp2.**
 -dontwarn org.bouncycastle.**
+
+# Proof only: the tests call these directly.
+-keep class de.kontoklar.app.** { *; }
+-keep class kotlin.** { *; }
+-keep class kotlinx.** { *; }
+-keep class androidx.** { *; }
+-keep class org.xmlpull.** { *; }
+-keep class com.google.common.** { *; }

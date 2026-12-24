@@ -16,15 +16,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
-private val RecurringInk = Color(0xFF172823)
-private val RecurringGreen = Color(0xFF176B52)
-private val RecurringMuted = Color(0xFF78827D)
 
 @Composable
 fun RecurringInvoiceManagerDialog(
@@ -41,34 +37,34 @@ fun RecurringInvoiceManagerDialog(
     var editorOpen by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Wiederkehrende Rechnungen", color = RecurringInk, fontWeight = FontWeight.Bold) },
+        title = { Text("Wiederkehrende Rechnungen", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Vorlagen erzeugen zum Fälligkeitstermin nach deiner Bestätigung einen neuen Rechnungsentwurf. Es werden keine Rechnungen automatisch versendet.", color = RecurringMuted, fontSize = 12.sp)
+                Text("Vorlagen erzeugen zum Fälligkeitstermin nach deiner Bestätigung einen neuen Rechnungsentwurf. Es werden keine Rechnungen automatisch versendet.", color = Muted, fontSize = 12.sp)
                 if (plans.isEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Noch keine wiederkehrenden Rechnungen", color = RecurringInk, fontWeight = FontWeight.SemiBold)
+                        Text("Noch keine wiederkehrenden Rechnungen", color = Ink, fontWeight = FontWeight.SemiBold)
                     }
                 } else LazyColumn(Modifier.heightIn(max = 410.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     items(plans, key = RecurringInvoicePlan::id) { plan ->
                         val nextDate = runCatching { LocalDate.parse(plan.nextRunDate) }.getOrNull()
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF7F8F5)), shape = RoundedCornerShape(14.dp)) {
+                        Card(colors = CardDefaults.cardColors(containerColor = Canvas), shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(plan.customer, color = RecurringInk, fontWeight = FontWeight.Bold)
-                                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${nextDate ?: "ungültig"}", color = RecurringMuted, fontSize = 11.sp)
+                                        Text(plan.customer, color = Ink, fontWeight = FontWeight.Bold)
+                                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = Muted, fontSize = 12.sp)
                                     }
-                                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) RecurringGreen else RecurringMuted, fontSize = 11.sp)
+                                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) Forest else Muted, fontSize = 12.sp)
                                 }
-                                Text(plan.description, color = RecurringInk, maxLines = 2, fontSize = 12.sp)
-                                Text(formatEuro(plan.amountCents), color = RecurringInk, fontWeight = FontWeight.Bold)
+                                Text(plan.description, color = Ink, maxLines = 2, fontSize = 12.sp)
+                                Text(formatEuro(plan.amountCents), color = Ink, fontWeight = FontWeight.Bold)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { onToggle(plan) }) { Icon(if (plan.active) Icons.Default.PauseCircle else Icons.Default.PlayCircle, if (plan.active) "Pausieren" else "Fortsetzen", tint = RecurringGreen) }
+                                    IconButton(onClick = { onToggle(plan) }) { Icon(if (plan.active) Icons.Default.PauseCircle else Icons.Default.PlayCircle, if (plan.active) "Pausieren" else "Fortsetzen", tint = Forest) }
                                     IconButton(onClick = { onDelete(plan) }) { Icon(Icons.Default.DeleteOutline, "Vorlage löschen", tint = MaterialTheme.colorScheme.error) }
                                     Spacer(Modifier.weight(1f))
                                     val canGenerate = plan.active && nextDate != null && !nextDate.isAfter(today)
-                                    Button(onClick = { onGenerate(plan) }, enabled = canGenerate, colors = ButtonDefaults.buttonColors(containerColor = RecurringGreen)) {
+                                    Button(onClick = { onGenerate(plan) }, enabled = canGenerate, colors = ButtonDefaults.buttonColors(containerColor = Forest)) {
                                         Icon(Icons.Default.CheckCircle, null); Spacer(Modifier.width(5.dp)); Text(if (!plan.active) "Pausiert" else if (canGenerate) "Entwurf erzeugen" else "Noch nicht fällig")
                                     }
                                 }
@@ -81,8 +77,8 @@ fun RecurringInvoiceManagerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = RecurringGreen) } },
-        containerColor = Color.White
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
+        containerColor = Paper
     )
     if (editorOpen) RecurringInvoiceEditorDialog(
         invoices = invoices,
@@ -108,10 +104,10 @@ private fun RecurringInvoiceEditorDialog(
     val selected = invoices.firstOrNull { it.id == invoiceId }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Wiederholung einrichten", color = RecurringInk, fontWeight = FontWeight.Bold) },
+        title = { Text("Wiederholung einrichten", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (invoices.isEmpty()) Text("Lege zuerst einen Rechnungsentwurf an.", color = RecurringMuted)
+                if (invoices.isEmpty()) Text("Lege zuerst einen Rechnungsentwurf an.", color = Muted)
                 else {
                     Box {
                         OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
@@ -131,8 +127,8 @@ private fun RecurringInvoiceEditorDialog(
                             }
                         }
                     }
-                    OutlinedTextField(nextRunDate, { nextRunDate = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Nächster Rechnungszeitpunkt (JJJJ-MM-TT)") }, singleLine = true)
-                    selected?.let { Text("Vorlage: ${it.description} · ${formatEuro(it.amountCents)}. Zahlungsziel und Steuersatz werden übernommen.", color = RecurringMuted, fontSize = 12.sp) }
+                    DateField(nextRunDate, { nextRunDate = it; error = null }, "Nächster Rechnungszeitpunkt", Modifier.fillMaxWidth())
+                    selected?.let { Text("Vorlage: ${it.description} · ${formatEuro(it.amountCents)}. Zahlungsziel und Steuersatz werden übernommen.", color = Muted, fontSize = 12.sp) }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
@@ -141,13 +137,13 @@ private fun RecurringInvoiceEditorDialog(
             TextButton(enabled = invoices.isNotEmpty(), onClick = {
                 val date = runCatching { LocalDate.parse(nextRunDate) }.getOrNull()
                 if (selected == null) error = "Bitte wähle eine Rechnungsvorlage aus."
-                else if (date == null) error = "Bitte prüfe das Datum im Format JJJJ-MM-TT."
+                else if (date == null) error = "Bitte prüfe das Datum."
                 else runCatching { recurringPlanFromInvoice(selected, intervalMonths, date, paymentTermsDays) }
                     .onSuccess(onSave)
                     .onFailure { error = it.message ?: "Die Vorlage ist ungültig." }
-            }) { Text("Vorlage speichern", color = RecurringGreen) }
+            }) { Text("Vorlage speichern", color = Forest) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = RecurringMuted) } },
-        containerColor = Color.White
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = Muted) } },
+        containerColor = Paper
     )
 }

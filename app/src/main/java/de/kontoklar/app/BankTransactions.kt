@@ -4,7 +4,6 @@ import java.io.FilterInputStream
 import java.io.InputStream
 import java.math.BigDecimal
 import java.time.LocalDate
-import java.time.YearMonth
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
@@ -36,27 +35,6 @@ fun classifyBankTransaction(transaction: BankTransaction, classification: String
         "Eine zugeordnete Buchung wird über ihre Rechnung oder Ausgabe gekennzeichnet."
     }
     return transaction.copy(userClassification = classification)
-}
-
-data class BankMonthSummary(
-    val yearMonth: YearMonth,
-    val incomeMinor: Long,
-    val expenseMinor: Long,
-    val transactionCount: Int,
-    val classifiedCounts: Map<String, Int>
-) {
-    val netMinor: Long get() = incomeMinor - expenseMinor
-}
-
-internal fun bankMonthSummary(transactions: List<BankTransaction>, yearMonth: YearMonth): BankMonthSummary {
-    val monthTransactions = transactions.filter { runCatching { YearMonth.from(LocalDate.parse(it.date)) == yearMonth }.getOrDefault(false) }
-    return BankMonthSummary(
-        yearMonth = yearMonth,
-        incomeMinor = monthTransactions.filter { it.amountCents > 0 }.sumOf(BankTransaction::amountCents),
-        expenseMinor = monthTransactions.filter { it.amountCents < 0 }.sumOf { -it.amountCents },
-        transactionCount = monthTransactions.size,
-        classifiedCounts = monthTransactions.groupingBy { it.userClassification.ifBlank { "Nicht gekennzeichnet" } }.eachCount()
-    )
 }
 
 data class ParsedBankStatement(
@@ -155,46 +133,6 @@ private fun parseCamtEntry(entry: CamtNode, iban: String, ids: StatementIds): Ba
     val fingerprint = listOf(iban, bookingDate, amount.toString(), counterparty, description, reference).joinToString("\u001f")
     val id = ids.nextKeepingFirst(fingerprint)
     return BankTransaction(id, iban, bookingDate, counterparty.ifBlank { "Unbekannter Zahlungspartner" }, description, amount, reference)
-}
-
-/** Suggests an invoice only on evidence: its number, its customer or exactly the outstanding amount. */
-fun suggestInvoiceMatch(transaction: BankTransaction, invoices: List<Invoice>): Invoice? {
-    if (transaction.amountCents <= 0 || transaction.matchedInvoiceId != null) return null
-    val evidence = listOf(transaction.counterparty, transaction.description, transaction.reference)
-    fun mentions(value: String) = value.isNotBlank() &&
-        Regex("(?<![\\p{L}\\p{N}])${Regex.escape(value.trim())}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).let { word -> evidence.any(word::containsMatchIn) }
-    fun score(invoice: Invoice): Int =
-        (if (mentions(invoice.number)) 10 else 0) +
-            (if (mentions(invoice.customer)) 5 else 0) +
-            (if (transaction.amountCents == invoiceOutstandingCents(invoice)) 1 else 0)
-    val ranked = invoices
-        .filter { it.status != "Entwurf" && transaction.amountCents <= invoiceOutstandingCents(it) }
-        .map { it to score(it) }.filter { it.second > 0 }.sortedByDescending { it.second }
-    return ranked.firstOrNull()?.first?.takeIf { ranked.size == 1 || ranked[0].second > ranked[1].second }
-}
-
-fun suggestExpenseMatch(
-    transaction: BankTransaction,
-    expenses: List<Expense>,
-    transactions: List<BankTransaction> = emptyList()
-): Expense? {
-    if (transaction.amountCents >= 0 || transaction.amountCents == Long.MIN_VALUE || transaction.matchedExpenseId != null) return null
-    val alreadyMatched = transactions.asSequence()
-        .filter { it.id != transaction.id }
-        .mapNotNull(BankTransaction::matchedExpenseId)
-        .toSet()
-    val candidates = expenses.filter { it.amountCents == -transaction.amountCents && it.id !in alreadyMatched }
-    if (candidates.isEmpty()) return null
-    fun score(expense: Expense): Int {
-        val evidence = listOf(transaction.counterparty, transaction.description, transaction.reference)
-            .map { it.lowercase().filter(Char::isLetterOrDigit) }
-            .filter(String::isNotBlank)
-        val merchant = expense.merchant.lowercase().filter(Char::isLetterOrDigit)
-        if (merchant.isBlank()) return 1
-        return if (evidence.any { it.contains(merchant) || merchant.contains(it) && it.length >= 4 }) 6 else 1
-    }
-    val ranked = candidates.map { it to score(it) }.sortedByDescending { it.second }
-    return ranked.first().first.takeIf { ranked.size == 1 || ranked[0].second > ranked[1].second }
 }
 
 private data class CamtNode(

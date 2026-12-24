@@ -28,7 +28,7 @@ fun taxDeadlineReminderAtMillis(dueDate: String, zone: ZoneId, now: Instant = In
 object TaxDeadlineReminderScheduler {
     private fun preferences(context: Context) = context.getSharedPreferences("tax_deadline_reminders_v1", Context.MODE_PRIVATE)
 
-    fun schedule(context: Context, deadline: TaxDeadline) {
+    @Synchronized fun schedule(context: Context, deadline: TaxDeadline) {
         if (deadline.completed) {
             cancel(context, deadline.id)
             return
@@ -63,14 +63,14 @@ object TaxDeadlineReminderScheduler {
         updateScheduledIds(context, deadline.id, include = true)
     }
 
-    fun cancel(context: Context, deadlineId: String) {
+    @Synchronized fun cancel(context: Context, deadlineId: String) {
         cancelAlarm(context, deadlineId)
         NotificationManagerCompat.from(context).cancel(notificationId(deadlineId))
         preferences(context).edit().remove("notified_$deadlineId").remove("scheduled_$deadlineId").apply()
         updateScheduledIds(context, deadlineId, include = false)
     }
 
-    fun reconcile(context: Context, deadlines: List<TaxDeadline>, forceSchedule: Boolean = false) {
+    @Synchronized fun reconcile(context: Context, deadlines: List<TaxDeadline>, forceSchedule: Boolean = false) {
         val activeIds = deadlines.filterNot(TaxDeadline::completed).mapTo(mutableSetOf(), TaxDeadline::id)
         val scheduledIds = preferences(context).getStringSet("scheduled_deadline_ids", emptySet()).orEmpty().toSet()
         (scheduledIds - activeIds).forEach { cancel(context, it) }
@@ -91,12 +91,12 @@ object TaxDeadlineReminderScheduler {
     internal fun alreadyNotified(context: Context, deadlineId: String, date: String): Boolean =
         preferences(context).getString("notified_$deadlineId", null) == date
 
-    internal fun markNotified(context: Context, deadlineId: String, date: String) {
+    @Synchronized internal fun markNotified(context: Context, deadlineId: String, date: String) {
         preferences(context).edit().putString("notified_$deadlineId", date).remove("scheduled_$deadlineId").apply()
         updateScheduledIds(context, deadlineId, include = false)
     }
 
-    internal fun alarmUnavailable(context: Context, deadlineId: String) {
+    @Synchronized internal fun alarmUnavailable(context: Context, deadlineId: String) {
         preferences(context).edit().remove("scheduled_$deadlineId").apply()
         updateScheduledIds(context, deadlineId, include = false)
     }
@@ -160,7 +160,7 @@ class TaxDeadlineReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, TAX_REMINDER_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Eigener Steuertermin heute")
             .setContentText("Prüfe den von dir eingetragenen Termin in KontoKlar.")
             .setContentIntent(openApp)

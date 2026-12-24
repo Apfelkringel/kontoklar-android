@@ -22,15 +22,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
-private val OfferInk = Color(0xFF172823)
-private val OfferForest = Color(0xFF176B52)
-private val OfferMuted = Color(0xFF78827D)
 private data class OfferLineInput(val description: String, val amount: String)
 
 @Composable
@@ -48,44 +44,44 @@ fun OfferManagerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Angebote", color = OfferInk, fontWeight = FontWeight.Bold) },
+        title = { Text("Angebote", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Erstelle Angebote, verfolge die Rückmeldung und übernimm angenommene Angebote als Rechnungsentwurf.", color = OfferMuted, fontSize = 12.sp)
+                Text("Erstelle Angebote, verfolge die Rückmeldung und übernimm angenommene Angebote als Rechnungsentwurf.", color = Muted, fontSize = 12.sp)
                 if (offers.isEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.ReceiptLong, null, tint = OfferForest, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Default.ReceiptLong, null, tint = Forest, modifier = Modifier.size(32.dp))
                         Spacer(Modifier.height(8.dp))
-                        Text("Noch keine Angebote", color = OfferInk, fontWeight = FontWeight.SemiBold)
+                        Text("Noch keine Angebote", color = Ink, fontWeight = FontWeight.SemiBold)
                     }
                 } else {
                     LazyColumn(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(offers, key = Offer::id) { offer ->
                             val status = offerStatus(offer)
-                            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF7F8F5)), shape = RoundedCornerShape(14.dp)) {
+                            Card(colors = CardDefaults.cardColors(containerColor = Canvas), shape = RoundedCornerShape(14.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
-                                            Text(offer.customer, color = OfferInk, fontWeight = FontWeight.Bold)
-                                            Text("${offer.number} · gültig bis ${offer.validUntil}", color = OfferMuted, fontSize = 11.sp)
+                                            Text(offer.customer, color = Ink, fontWeight = FontWeight.Bold)
+                                            Text("${offer.number} · gültig bis ${formatDate(offer.validUntil)}", color = Muted, fontSize = 12.sp)
                                         }
-                                        Text(status, color = if (status == "Angenommen") OfferForest else OfferMuted, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                        Text(status, color = if (status == "Angenommen") Forest else Muted, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                     }
-                                    Text(offerLines(offer).joinToString(" · ") { it.description }, color = OfferInk, fontSize = 13.sp, maxLines = 2)
-                                    Text(formatEuro(offer.amountCents), color = OfferInk, fontWeight = FontWeight.Bold)
+                                    Text(offerLines(offer).joinToString(" · ") { it.description }, color = Ink, fontSize = 13.sp, maxLines = 2)
+                                    Text(formatEuro(offer.amountCents), color = Ink, fontWeight = FontWeight.Bold)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = { onShare(offer) }) { Icon(Icons.Default.PictureAsPdf, "Angebotsentwurf teilen", tint = OfferForest) }
-                                        if (offer.status == "Entwurf") IconButton(onClick = { onEdit(offer) }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = OfferForest) }
+                                        IconButton(onClick = { onShare(offer) }) { Icon(Icons.Default.PictureAsPdf, "Angebotsentwurf teilen", tint = Forest) }
+                                        if (offer.status == "Entwurf") IconButton(onClick = { onEdit(offer) }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
                                         IconButton(onClick = { onDelete(offer) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = MaterialTheme.colorScheme.error) }
                                         Spacer(Modifier.weight(1f))
                                         when {
                                             offer.status == "Entwurf" -> TextButton(onClick = { onMarkSent(offer) }) { Icon(Icons.Default.Send, null); Spacer(Modifier.width(4.dp)); Text("Versendet") }
                                             status == "Versendet" -> {
                                                 TextButton(onClick = { onReject(offer) }) { Icon(Icons.Default.ThumbDown, null); Text("Absagen") }
-                                                Button(onClick = { onAccept(offer) }, colors = ButtonDefaults.buttonColors(containerColor = OfferForest)) { Icon(Icons.Default.CheckCircle, null); Text("Annehmen") }
+                                                Button(onClick = { onAccept(offer) }, colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Icon(Icons.Default.CheckCircle, null); Text("Annehmen") }
                                             }
-                                            offer.status == "Angenommen" && offer.convertedInvoiceId == null -> Button(onClick = { onConvert(offer) }, colors = ButtonDefaults.buttonColors(containerColor = OfferForest)) { Icon(Icons.Default.ReceiptLong, null); Text("Rechnung") }
-                                            offer.convertedInvoiceId != null -> Text("Rechnung erstellt", color = OfferForest, fontSize = 11.sp)
+                                            offer.status == "Angenommen" && offer.convertedInvoiceId == null -> Button(onClick = { onConvert(offer) }, colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Icon(Icons.Default.ReceiptLong, null); Text("Rechnung") }
+                                            offer.convertedInvoiceId != null -> Text("Rechnung erstellt", color = Forest, fontSize = 12.sp)
                                         }
                                     }
                                 }
@@ -98,8 +94,8 @@ fun OfferManagerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = OfferForest) } },
-        containerColor = Color.White
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
+        containerColor = Paper
     )
 }
 
@@ -126,7 +122,7 @@ fun OfferEditorDialog(
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (offer.number.isBlank()) "Neues Angebot" else "Angebot bearbeiten", color = OfferInk, fontWeight = FontWeight.Bold) },
+        title = { Text(if (offer.number.isBlank()) "Neues Angebot" else "Angebot bearbeiten", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 if (customers.isNotEmpty()) Box {
@@ -149,7 +145,7 @@ fun OfferEditorDialog(
                     DropdownMenu(expanded = productMenuExpanded, onDismissRequest = { productMenuExpanded = false }) {
                         products.forEach { product ->
                             DropdownMenuItem(
-                                text = { Column { Text(product.name); Text(formatEuro(product.unitPriceCents), color = OfferMuted, fontSize = 11.sp) } },
+                                text = { Column { Text(product.name); Text(formatEuro(product.unitPriceCents), color = Muted, fontSize = 12.sp) } },
                                 onClick = {
                                     val line = OfferLineInput(product.description.ifBlank { product.name }, formatEuro(product.unitPriceCents))
                                     if (offerLineInputs.size == 1 && offerLineInputs[0].description.isBlank() && offerLineInputs[0].amount.isBlank()) offerLineInputs[0] = line
@@ -161,14 +157,14 @@ fun OfferEditorDialog(
                         }
                     }
                 }
-                Text("Angebotspositionen · Bruttobetrag je Position", color = OfferInk, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("Angebotspositionen · Bruttobetrag je Position", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 offerLineInputs.forEachIndexed { index, line ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             OutlinedTextField(line.description, { value -> offerLineInputs[index] = line.copy(description = value); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Position ${index + 1} · Leistung") }, singleLine = true)
-                            OutlinedTextField(line.amount, { value -> offerLineInputs[index] = line.copy(amount = value); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Betrag (€)") }, singleLine = true)
+                            OutlinedTextField(line.amount, { value -> offerLineInputs[index] = line.copy(amount = value); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Betrag (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard)
                         }
-                        if (offerLineInputs.size > 1) IconButton(onClick = { offerLineInputs.removeAt(index); error = null }) { Icon(Icons.Default.DeleteOutline, "Position entfernen", tint = OfferMuted) }
+                        if (offerLineInputs.size > 1) IconButton(onClick = { offerLineInputs.removeAt(index); error = null }) { Icon(Icons.Default.DeleteOutline, "Position entfernen", tint = Muted) }
                     }
                 }
                 OutlinedButton(onClick = {
@@ -177,9 +173,9 @@ fun OfferEditorDialog(
                 }, modifier = Modifier.fillMaxWidth(), enabled = offerLineInputs.size < 20) {
                     Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Position hinzufügen (${offerLineInputs.size}/20)")
                 }
-                OutlinedTextField(date, { date = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Angebotsdatum (JJJJ-MM-TT)") }, singleLine = true)
-                OutlinedTextField(validUntil, { validUntil = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Gültig bis (JJJJ-MM-TT)") }, singleLine = true)
-                Text("Das PDF wird als Entwurf markiert und ist noch kein rechtsgültiges Angebot.", color = OfferMuted, fontSize = 11.sp)
+                DateField(date, { date = it }, "Angebotsdatum", Modifier.fillMaxWidth())
+                DateField(validUntil, { validUntil = it }, "Gültig bis", Modifier.fillMaxWidth())
+                Text("Das PDF wird als Entwurf markiert und ist noch kein rechtsgültiges Angebot.", color = Muted, fontSize = 12.sp)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
         },
@@ -197,9 +193,9 @@ fun OfferEditorDialog(
                     parsedDate == null || parsedValid == null || parsedValid.isBefore(parsedDate) -> error = "Bitte prüfe Angebotsdatum und Gültigkeitsdatum."
                     else -> onSave(offer.copy(customer = customer.trim(), customerId = selectedCustomer?.id, customerAddress = selectedCustomer?.postalAddress.orEmpty(), customerEmail = selectedCustomer?.email.orEmpty(), description = lines.joinToString(" · ") { it.description }, amountCents = total, date = date, validUntil = validUntil, lines = lines))
                 }
-            }) { Text("Angebot speichern", color = OfferForest) }
+            }) { Text("Angebot speichern", color = Forest) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = OfferMuted) } },
-        containerColor = Color.White
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = Muted) } },
+        containerColor = Paper
     )
 }

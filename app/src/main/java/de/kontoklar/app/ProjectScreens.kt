@@ -5,7 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -15,8 +18,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -57,18 +60,18 @@ fun ProjectManagerDialog(
                             Icon(Icons.Default.Folder, null, tint = Forest)
                             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                 Text(project.name, color = Ink, fontWeight = FontWeight.SemiBold)
-                                if (project.description.isNotBlank()) Text(project.description, color = Muted, fontSize = 11.sp)
-                                Text(if (project.active) "Aktiv" else "Archiviert", color = Muted, fontSize = 11.sp)
-                                Text("Umsatz ${formatEuro(revenue)} · Kosten ${formatEuro(costs)} · Ergebnis ${formatEuro(revenue - costs)}", color = Forest, fontSize = 11.sp)
-                                Text("Arbeitszeit ${minutes / 60} h ${minutes % 60} min", color = Muted, fontSize = 11.sp)
+                                if (project.description.isNotBlank()) Text(project.description, color = Muted, fontSize = 12.sp)
+                                Text(if (project.active) "Aktiv" else "Archiviert", color = Muted, fontSize = 12.sp)
+                                Text("Umsatz ${formatEuro(revenue)} · Kosten ${formatEuro(costs)} · Ergebnis ${formatEuro(revenue - costs)}", color = Forest, fontSize = 12.sp)
+                                Text("Arbeitszeit ${minutes / 60} h ${minutes % 60} min", color = Muted, fontSize = 12.sp)
                                 entries.take(3).forEach { entry ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${entry.date} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                                        Text("${formatDate(entry.date)} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                         IconButton(onClick = { onDeleteTimeEntry(entry) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Default.DeleteOutline, "Arbeitszeit löschen", tint = Muted, modifier = Modifier.size(16.dp)) }
                                     }
                                 }
                             }
-                            TextButton(onClick = { timeEditor = project }) { Text("Zeit", color = Forest, fontSize = 11.sp) }
+                            TextButton(onClick = { timeEditor = project }) { Text("Zeit", color = Forest, fontSize = 12.sp) }
                             IconButton(onClick = { editor = project }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
                             IconButton(onClick = { onDelete(project) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = Muted) }
                         }
@@ -77,7 +80,7 @@ fun ProjectManagerDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Color.White
+        containerColor = Paper
     )
     editor?.let { project ->
         ProjectEditorDialog(project, customers, onDismiss = { editor = null }, onSave = { onSave(it); editor = null })
@@ -98,7 +101,7 @@ private fun ProjectEditorDialog(project: Project, customers: List<Customer>, onD
         onDismissRequest = onDismiss,
         title = { Text(if (project.name.isBlank()) "Projekt anlegen" else "Projekt bearbeiten") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it; error = null }, label = { Text("Projektname") }, singleLine = true)
                 OutlinedTextField(description, { description = it }, label = { Text("Beschreibung (optional)") }, minLines = 2)
                 if (customers.isNotEmpty()) {
@@ -122,7 +125,7 @@ private fun ProjectEditorDialog(project: Project, customers: List<Customer>, onD
             }
         }) { Text("Speichern", color = Forest) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
-        containerColor = Color.White
+        containerColor = Paper
     )
 }
 
@@ -134,10 +137,10 @@ private fun TimeEntryEditorDialog(project: Project, onDismiss: () -> Unit, onSav
     var rate by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Arbeitszeit · ${project.name}") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(date, { date = it }, label = { Text("Datum (JJJJ-MM-TT)") }, singleLine = true)
-            OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit) }, label = { Text("Minuten") }, singleLine = true)
-            OutlinedTextField(rate, { rate = it }, label = { Text("Stundensatz (€), optional") }, singleLine = true)
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DateField(date, { date = it }, "Datum", Modifier.fillMaxWidth())
+            OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit) }, label = { Text("Minuten") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(rate, { rate = it }, label = { Text("Stundensatz (€), optional") }, singleLine = true, keyboardOptions = MoneyKeyboard)
             OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") }, singleLine = true)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
@@ -151,5 +154,5 @@ private fun TimeEntryEditorDialog(project: Project, onDismiss: () -> Unit, onSav
             note.length > 2000 -> error = "Die Notiz darf höchstens 2.000 Zeichen enthalten."
             else -> onSave(TimeEntry(projectId = project.id, date = date, minutes = parsedMinutes!!, note = note.trim(), hourlyRateCents = parsedRate))
         }
-    }) { Text("Speichern", color = Forest) } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }, containerColor = Color.White)
+    }) { Text("Speichern", color = Forest) } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }, containerColor = Paper)
 }

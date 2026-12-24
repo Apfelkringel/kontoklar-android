@@ -42,8 +42,8 @@ fun IncomingInvoiceReviewDialog(
                 invoice.vatCents?.let { Text("Enthaltene Umsatzsteuer: ${formatEuro(it)}") }
                 Spacer(Modifier.height(10.dp))
                 Text("Rechnungsdatum", fontWeight = FontWeight.SemiBold)
-                Text(invoice.date)
-                invoice.dueDate?.let { Text("Fällig am: $it") }
+                Text(formatDate(invoice.date))
+                invoice.dueDate?.let { Text("Fällig am: ${formatDate(it)}") }
                 Spacer(Modifier.height(10.dp))
                 Text("Datei: ${invoice.sourceName}")
                 Spacer(Modifier.height(8.dp))

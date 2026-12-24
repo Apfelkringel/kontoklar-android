@@ -112,3 +112,14 @@ fun taxYearReport(
         expenseByCategory = expensesByCategory
     )
 }
+
+/** Money recorded as received before payments carried a date. */
+internal fun undatedInvoicePaymentsCents(invoices: List<Invoice>, payments: List<InvoicePayment>): Long {
+    val dated = payments.groupingBy(InvoicePayment::invoiceId).fold(0L) { sum, payment -> sum + payment.amountCents }
+    return invoices.filter { it.status != "Entwurf" }.sumOf { (it.paidCents - (dated[it.id] ?: 0L)).coerceAtLeast(0L) }
+}
+
+internal fun expensesWithoutPaymentCount(year: Int, expenses: List<Expense>, payments: List<ExpensePayment>): Int {
+    val paid = payments.filter { it.amountCents != 0L }.mapTo(hashSetOf(), ExpensePayment::expenseId)
+    return expenses.count { isoDate(it.date)?.year == year && it.id !in paid }
+}

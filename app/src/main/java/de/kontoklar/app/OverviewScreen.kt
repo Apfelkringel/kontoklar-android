@@ -38,6 +38,7 @@ internal fun OverviewScreen(
     data: AppState,
     matches: BankMatches,
     twoColumns: Boolean,
+    update: AppUpdate,
     onWriteInvoice: () -> Unit,
     onOpen: (TodoTarget) -> Unit,
     onSelectInvoice: (Invoice) -> Unit,
@@ -56,9 +57,11 @@ internal fun OverviewScreen(
             Sentence(headline.words)
             Button(onClick = { headline.invoice?.let(onSelectInvoice) ?: onWriteInvoice() }) { Text(headline.actionLabel) }
         }
-        if (todos.isNotEmpty()) {
-            item { Heading("Wartet auf dich") }
-            items(todos) { todo -> Line(todo.text, todo.amount, amountTone = if (todo.amount == "überfällig") Tone.Late else Tone.Good, onClick = { onOpen(todo.target) }) }
+        val release = update.available
+        if (todos.isNotEmpty() || release != null) item { Heading("Wartet auf dich") }
+        items(todos) { todo -> Line(todo.text, todo.amount, amountTone = if (todo.amount == "überfällig") Tone.Late else Tone.Good, onClick = { onOpen(todo.target) }) }
+        if (release != null) item {
+            Line("KontoKlar ${release.version} ist da", update.activity ?: "Installieren", update.error.orEmpty(), Tone.Good, Late, onClick = update::install)
         }
     }
     val past: LazyListScope.() -> Unit = {

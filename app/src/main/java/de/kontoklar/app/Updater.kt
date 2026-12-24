@@ -5,6 +5,9 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -75,45 +78,66 @@ suspend fun fetchLatestRelease(): AppRelease = withContext(Dispatchers.IO) {
 
 fun isValidSha256(value: String): Boolean = value.matches(Regex("[0-9a-fA-F]{64}"))
 
-suspend fun downloadVerifiedApk(cacheDir: File, release: AppRelease): File = withContext(Dispatchers.IO) {
-    require(isValidSha256(release.sha256)) { "Ungültiger SHA-256-Prüfwert." }
-    val updatesDir = File(cacheDir, "updates").apply { check(isDirectory || mkdirs()) { "Update-Speicher ist nicht verfügbar." } }
-    val partial = File(updatesDir, "kontoklar-${release.version}.apk.part")
-    val verified = File(updatesDir, "kontoklar-${release.version}.apk")
-    val connection = openVerifiedUpdateConnection(release.apkUrl)
-    try {
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 30_000
-        connection.setRequestProperty("User-Agent", "KontoKlar-Android-Updater")
-        require(connection.responseCode in 200..299) { "Download nicht verfügbar." }
-        val digest = MessageDigest.getInstance("SHA-256")
-        var totalBytes = 0L
-        connection.inputStream.use { input ->
-            partial.outputStream().buffered().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    totalBytes += count
-                    require(totalBytes <= 150L * 1024 * 1024) { "Die APK ist unerwartet groß." }
-                    digest.update(buffer, 0, count)
-                    output.write(buffer, 0, count)
+/** A download that was cancelled ends first, because the next one writes the same file. */
+private val downloads = Mutex()
+
+/** A file that was already loaded and still matches the checksum is used again. */
+internal suspend fun downloadVerifiedApk(
+    cacheDir: File,
+    release: AppRelease,
+    connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+    onProgress: (Int) -> Unit = {}
+): File = withContext(Dispatchers.IO) {
+    downloads.withLock {
+        require(isValidSha256(release.sha256)) { "Ungültiger SHA-256-Prüfwert." }
+        val updatesDir = File(cacheDir, "updates").apply { check(isDirectory || mkdirs()) { "Update-Speicher ist nicht verfügbar." } }
+        val partial = File(updatesDir, "kontoklar-${release.version}.apk.part")
+        val verified = File(updatesDir, "kontoklar-${release.version}.apk")
+        val expectedDigest = release.sha256.lowercase().chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        updatesDir.listFiles().orEmpty().filter { it != verified }.forEach(File::delete)
+        if (verified.exists() && MessageDigest.isEqual(sha256(verified), expectedDigest)) return@withLock verified
+        val connection = openVerifiedUpdateConnection(release.apkUrl, connect)
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var totalBytes = 0L
+            val expectedBytes = connection.contentLengthLong
+            connection.inputStream.use { input ->
+                partial.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        ensureActive()
+                        if (count < 0) break
+                        totalBytes += count
+                        require(totalBytes <= 150L * 1024 * 1024) { "Die APK ist unerwartet groß." }
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                        if (expectedBytes > 0) onProgress((totalBytes * 100 / expectedBytes).toInt().coerceAtMost(100))
+                    }
                 }
             }
+            require(totalBytes > 0 && MessageDigest.isEqual(digest.digest(), expectedDigest)) {
+                "Die APK-Prüfung ist fehlgeschlagen. Es wurde nichts installiert."
+            }
+            check(!verified.exists() || verified.delete()) { "Vorheriger Download konnte nicht ersetzt werden." }
+            check(partial.renameTo(verified)) { "APK konnte nicht bereitgestellt werden." }
+            verified
+        } catch (failure: Exception) {
+            partial.delete()
+            throw failure
+        } finally {
+            connection.disconnect()
         }
-        val expectedDigest = release.sha256.lowercase().chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        require(totalBytes > 0 && MessageDigest.isEqual(digest.digest(), expectedDigest)) {
-            "Die APK-Prüfung ist fehlgeschlagen. Es wurde nichts installiert."
-        }
-        check(!verified.exists() || verified.delete()) { "Vorheriger Download konnte nicht ersetzt werden." }
-        check(partial.renameTo(verified)) { "APK konnte nicht bereitgestellt werden." }
-        verified
-    } catch (failure: Exception) {
-        partial.delete()
-        throw failure
-    } finally {
-        connection.disconnect()
     }
+}
+
+private fun sha256(file: File): ByteArray {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        generateSequence { input.read(buffer).takeIf { it >= 0 } }.forEach { digest.update(buffer, 0, it) }
+    }
+    return digest.digest()
 }
 
 private val ALLOWED_UPDATE_HOSTS = setOf(
@@ -125,17 +149,18 @@ private val ALLOWED_UPDATE_HOSTS = setOf(
 
 internal fun isAllowedUpdateHost(host: String): Boolean = host.lowercase() in ALLOWED_UPDATE_HOSTS
 
-/** Follows only HTTPS redirects that stay within GitHub's download hosts. */
-private fun openVerifiedUpdateConnection(initialUrl: String): HttpURLConnection {
+/** Follows only HTTPS redirects that stay within GitHub's download hosts. The answer is already there on return, so headers belong here. */
+private fun openVerifiedUpdateConnection(initialUrl: String, connect: (URL) -> HttpURLConnection): HttpURLConnection {
     var currentUrl = URL(initialUrl)
     repeat(4) { attempt ->
         require(currentUrl.protocol == "https" && isAllowedUpdateHost(currentUrl.host)) {
             "Die APK-Weiterleitung führt zu einem nicht erlaubten Ziel."
         }
-        val connection = (currentUrl.openConnection() as HttpURLConnection).apply {
+        val connection = connect(currentUrl).apply {
             instanceFollowRedirects = false
             connectTimeout = 15_000
             readTimeout = 30_000
+            setRequestProperty("User-Agent", "KontoKlar-Android-Updater")
         }
         val status = connection.responseCode
         if (status in 200..299) return connection

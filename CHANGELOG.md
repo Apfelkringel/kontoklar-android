@@ -2,6 +2,12 @@
 
 Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgestellt; die App lädt Updates direkt aus dem öffentlichen GitHub-Release und verifiziert SHA-256, Paket-ID, Versionscode und Signaturzertifikat, bevor sie Android den Paketinstaller anzeigt.
 
+## v0.88.0 – 24.12.2026
+
+- Updates lassen sich in der App laden. Bisher brach jeder Download mit einer Fehlermeldung ab.
+- Eine neue Version steht jetzt auf der Übersicht und lässt sich dort mit einem Tipp laden. Der Fortschritt ist sichtbar, und nach einem Abbruch geht es ohne neuen Download weiter.
+- Version 105 / 0.88.0.
+
 ## v0.87.0 – 24.12.2026
 
 - Die Übersicht sagt in einem Satz, was dir noch zusteht und was überfällig ist. Darunter steht, was auf dich wartet.

@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -385,6 +384,7 @@ private fun KontoKlarApp() {
         runCatching { shareBookkeepingCsv(context, invoices, expenses, bankTransactions, invoicePayments, expensePayments, projects, timeEntries) }
             .onFailure { toast = it.message ?: "Export konnte nicht erstellt werden." }
     }
+    val update = rememberAppUpdate(resumeVersion)
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(toast) { toast?.let { snackbar.showSnackbar(it); toast = null } }
 
@@ -430,7 +430,7 @@ private fun KontoKlarApp() {
                 Header(stringResource(page.title), profile, onOpenProfile = { dialog = "Unternehmensprofil" })
                 when (page) {
                     Page.Home -> OverviewScreen(
-                        data, matches, twoColumns,
+                        data, matches, twoColumns, update,
                         onWriteInvoice = { dialog = "Neue Rechnung" },
                         onOpen = { target ->
                             when (target) {
@@ -465,7 +465,7 @@ private fun KontoKlarApp() {
                         onOpenProfile = { dialog = "Unternehmensprofil" },
                         onShare = shareBookkeeping
                     )
-                    Page.More -> MoreScreen(profile, onOpen = { target ->
+                    Page.More -> MoreScreen(profile, update, onOpen = { target ->
                         when (target) {
                             MenuTarget.Taxes -> page = Page.Taxes
                             MenuTarget.Customers -> customersOpen = true
@@ -1232,97 +1232,6 @@ private fun DataManagementDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text(actionClose, color = Forest) } },
         containerColor = Paper
     )
-}
-
-@Composable
-internal fun AppUpdateCard() {
-    val context = LocalContext.current
-    var release by remember { mutableStateOf<AppRelease?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var checking by remember { mutableStateOf(false) }
-    var downloading by remember { mutableStateOf(false) }
-    var installerOpened by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val checkForUpdates: () -> Unit = {
-        if (!checking && !downloading) {
-            checking = true
-            error = null
-            scope.launch {
-                runCatching { fetchLatestRelease() }
-                    .onSuccess { release = it }
-                    .onFailure { error = it.message ?: "Release konnte nicht geladen werden." }
-                checking = false
-            }
-        }
-    }
-    val startDownload: (AppRelease) -> Unit = { latest ->
-        if (!downloading) {
-            downloading = true
-            error = null
-            installerOpened = false
-            scope.launch {
-                runCatching {
-                    val apk = downloadVerifiedApk(context.cacheDir, latest)
-                    verifyUpdateApk(context, apk)
-                    val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
-                    val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-                        .setDataAndType(apkUri, "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    check(installIntent.resolveActivity(context.packageManager) != null) { "Auf diesem Gerät wurde kein Android-Paketinstaller gefunden." }
-                    context.startActivity(installIntent)
-                    installerOpened = true
-                }.onFailure { failure ->
-                    error = failure.message?.takeIf { it.isNotBlank() } ?: "Update konnte nicht vorbereitet werden. Bitte erneut versuchen."
-                }
-                downloading = false
-            }
-        }
-    }
-    val installPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val latest = release
-        if (Build.VERSION.SDK_INT >= 26 && context.packageManager.canRequestPackageInstalls() && latest != null) {
-            startDownload(latest)
-        } else if (latest != null) {
-            error = "Bitte erlaube KontoKlar in Android, Apps aus dieser Quelle zu installieren, und tippe danach erneut auf „Update installieren“."
-        }
-    }
-    LaunchedEffect(Unit) {
-        checkForUpdates()
-    }
-    val latest = release
-    val update = latest?.takeIf { isNewerVersion(it.version, BuildConfig.VERSION_NAME) }
-    Line(
-        "Version ${BuildConfig.VERSION_NAME}", if (checking || downloading) "" else "Prüfen",
-        when {
-            checking -> "Suche nach einer neuen Version …"
-            update != null -> "Version ${update.version} ist verfügbar"
-            latest != null -> "Das ist die aktuelle Version"
-            else -> "Ob es eine neuere Version gibt, ist nicht bekannt"
-        },
-        Tone.Good, if (update != null) Forest else Muted, onClick = checkForUpdates
-    )
-    error?.let { Text(it, color = Late, fontSize = 13.sp) }
-    if (update != null) {
-        val mayInstall = context.packageManager.canRequestPackageInstalls()
-        Button(
-            onClick = {
-                if (mayInstall) startDownload(update)
-                else installPermissionLauncher.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
-            },
-            Modifier.fillMaxWidth(), enabled = !downloading && !installerOpened
-        ) { Text(if (downloading) "Wird geladen und geprüft …" else if (installerOpened) "Im Android-Installer geöffnet" else "Update installieren") }
-        Note(when {
-            installerOpened -> "Bestätige die Installation im Fenster von Android."
-            mayInstall -> "KontoKlar prüft den Download auf Echtheit. Danach fragt Android, ob du installieren willst."
-            else -> "Android fragt einmal, ob KontoKlar Apps installieren darf."
-        })
-    }
-    if (latest != null && latest.apkUrl.isNotBlank()) Line("App-Link teilen", "", onClick = {
-        val share = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_SUBJECT, "KontoKlar ${latest.version}")
-            .putExtra(Intent.EXTRA_TEXT, "KontoKlar ${latest.version} für Android: ${latest.apkUrl}")
-        context.startActivity(Intent.createChooser(share, "App-Link teilen"))
-    })
 }
 
 @Composable

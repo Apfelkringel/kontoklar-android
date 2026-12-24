@@ -125,7 +125,7 @@ internal class ComdirectClient(private val http: ComdirectHttp = ComdirectHttp(:
 
     /** The token expires on its own after ten minutes, so a failure here must not hide the result or its error. */
     private fun revoke(token: String) {
-        runCatching { http.send("DELETE", "/oauth/revoke", authorization(token), null) }
+        runCatching { http.send("DELETE", "/oauth/revoke", authorization(token) + formType, null) }
     }
 
     private fun loadSnapshot(login: ComdirectLogin): LiveBankSnapshot {
@@ -175,7 +175,7 @@ internal class ComdirectClient(private val http: ComdirectHttp = ComdirectHttp(:
     private fun requestToken(credentials: ComdirectCredentials, vararg fields: Pair<String, String>, failure: String): String {
         val form = (listOf("client_id" to credentials.clientId, "client_secret" to credentials.clientSecret) + fields)
             .joinToString("&") { (name, value) -> "$name=${formEncoded(value)}" }
-        val response = http.send("POST", "/oauth/token", mapOf("Content-Type" to "application/x-www-form-urlencoded"), form)
+        val response = http.send("POST", "/oauth/token", formType, form)
         if (response.status in 400..403) error(failure)
         requireSuccess(response)
         return JSONObject(response.body).text("access_token").ifBlank { error(failure) }
@@ -208,6 +208,7 @@ internal class ComdirectClient(private val http: ComdirectHttp = ComdirectHttp(:
         error(message.ifBlank { "comdirect ist gerade nicht erreichbar (HTTP ${response.status})." })
     }
 
+    private val formType = mapOf("Content-Type" to "application/x-www-form-urlencoded")
     private fun authorization(token: String) = mapOf("Authorization" to "Bearer $token")
     private fun sessionPath(id: String) = "$COMDIRECT_API/session/clients/user/v1/sessions/${pathSegment(id)}"
     private fun activeSession(id: String) = JSONObject().put("identifier", id).put("sessionTanActive", true).put("activated2FA", true)

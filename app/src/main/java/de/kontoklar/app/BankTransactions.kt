@@ -66,8 +66,8 @@ internal fun importResultText(statement: ParsedBankStatement, newTransactions: I
 
 /**
  * The bookings of [incoming] that are not in [known] yet. comdirect's CSV, Finanzreport and API describe the same
- * booking differently, so there the bank's reference decides. Without one, equal amounts on one day of the same
- * account count as the same. Anything less certain is kept, because a duplicate is visible and a lost booking is not.
+ * booking differently, so there the bank's reference decides, and without one the account, day, amount and partner
+ * together. Anything less certain is kept, because a duplicate is visible and a lost booking is not.
  */
 internal fun newBookings(known: List<BankTransaction>, incoming: List<BankTransaction>): List<BankTransaction> {
     val knownIds = known.mapTo(hashSetOf(), BankTransaction::id)
@@ -91,11 +91,9 @@ internal fun newBookings(known: List<BankTransaction>, incoming: List<BankTransa
         a.accountIban == b.accountIban || a.accountIban.isBlank() || b.accountIban.isBlank()
     }
     // All comdirect bank codes start with 200411.
-    val day = { it: BankTransaction -> if (it.accountIban.startsWith("200411", 4)) Triple(it.accountIban, it.date, it.amountCents) else null }
-    val bothReferenced = { a: BankTransaction, b: BankTransaction -> comdirectReference(a) != null && comdirectReference(b) != null }
-    dropKnown(day) { a, b -> !bothReferenced(a, b) && a.counterparty.equals(b.counterparty, ignoreCase = true) }
-    dropKnown(day) { a, b -> comdirectReference(a) == null && comdirectReference(b) == null }
-    dropKnown(day) { a, b -> !bothReferenced(a, b) }
+    dropKnown({ if (it.accountIban.startsWith("200411", 4)) listOf(it.accountIban, it.date, it.amountCents, it.counterparty.lowercase()) else null }) { a, b ->
+        comdirectReference(a) == null || comdirectReference(b) == null
+    }
     return fresh
 }
 

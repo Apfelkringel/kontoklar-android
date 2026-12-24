@@ -25,14 +25,23 @@ class NewBookingsTest {
         }
     }
 
-    @Test fun withoutReferenceEachKnownBookingStandsForOneNewBooking() {
-        val report = listOf(booking("report", partner = "Zinsen"))
-        assertEquals(listOf("second"), added(report, listOf(booking("first", partner = "Zins"), booking("second", partner = "Zins"))))
-        assertEquals("a booking with its own reference is new", listOf("kiosk"),
-            added(report, listOf(booking("kiosk", partner = "Kiosk", reference = r1), booking("interest", partner = "Zins"))))
-        assertEquals("the partner decides first", listOf("shop"),
-            added(listOf(booking("baker", partner = "Bäcker")), listOf(booking("shop"), booking("api", partner = "BÄCKER", reference = r1))))
-        assertEquals(emptyList<String>(), added(report, listOf(booking("api", partner = "Zins", reference = r1))))
+    @Test fun withoutReferenceThePartnerDecides() {
+        val report = listOf(booking("report", partner = "Bäcker"))
+        val api = booking("api", partner = "BÄCKER", reference = r1)
+        assertEquals(emptyList<String>(), added(report, listOf(api)))
+        assertEquals(emptyList<String>(), added(listOf(api), report))
+        assertEquals("a second equal payment", listOf("second"), added(report, listOf(booking("first", partner = "Bäcker"), booking("second", partner = "Bäcker"))))
+    }
+
+    /** The amount and the day alone prove nothing. A duplicate is visible, a lost booking is not. */
+    @Test fun anotherPartnerIsNeverDropped() {
+        val fee = listOf(booking("fee", partner = "Entgelt"))
+        for (reference in listOf("", r1)) {
+            val baker = booking("baker", partner = "Bäcker", reference = reference)
+            assertEquals(listOf("baker"), added(fee, listOf(baker)))
+            assertEquals(listOf("fee"), added(listOf(baker), fee))
+            assertEquals(listOf("baker"), added(fee, listOf(baker, booking("same", partner = "Entgelt", reference = r12))))
+        }
     }
 
     @Test fun differentPaymentsStay() {

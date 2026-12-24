@@ -164,6 +164,7 @@ class ComdirectClientTest {
         val bank = FakeComdirect(tanType = "UNKNOWN")
         assertTrue(runCatching { ComdirectClient(bank).start(credentials, "1", "2") }.exceptionOrNull()!!.message!!.contains("UNKNOWN"))
         assertEquals("/oauth/revoke" to "Bearer first", bank.requests.last().let { it.path to it.headers["Authorization"] })
+        assertEquals("application/x-www-form-urlencoded", bank.requests.last().headers["Content-Type"])
     }
 
     @Test fun endsTheAccessOnce() {

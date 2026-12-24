@@ -5,7 +5,7 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 ## Unveröffentlicht
 
 - comdirect-Konten und -Depots lassen sich direkt in der App abrufen, mit eigenen API-Zugangsdaten und TAN-Freigabe. PIN und TAN werden nicht gespeichert.
-- Dieselbe comdirect-Buchung aus CSV, Finanzreport und direktem Abruf erscheint nur einmal, sobald sie die Referenz der Bank enthält.
+- Dieselbe comdirect-Buchung aus CSV, Finanzreport und direktem Abruf erscheint nur einmal, wenn sie die Referenz der Bank enthält. Im Zweifel bleibt sie doppelt stehen, statt zu fehlen.
 
 ## v0.88.0 – 24.12.2026
 

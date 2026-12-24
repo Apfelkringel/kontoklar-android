@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -64,6 +65,29 @@ class ComdirectSessionAndroidTest {
             var saved = 0
             main.runOnMainSync { session.save { saved++ } }
             assertEquals(1, saved)
+            assertEquals(null, session.login)
+        } finally {
+            store.delete()
+        }
+    }
+
+    @Test fun cancellingEndsTheAccessAtTheBank() {
+        val signOuts = AtomicInteger()
+        val session = ComdirectSession(ComdirectClient { _, path, _, _ ->
+            when {
+                path == "/oauth/token" -> ComdirectResponse(200, """{"access_token":"token"}""")
+                path == "/oauth/revoke" -> ComdirectResponse(204, "").also { signOuts.incrementAndGet() }
+                path.endsWith("/validate") -> ComdirectResponse(201, "{}", """{"id":"1","typ":"P_TAN_PUSH"}""")
+                else -> ComdirectResponse(200, """[{"identifier":"S"}]""")
+            }
+        })
+        val main = InstrumentationRegistry.getInstrumentation()
+        try {
+            main.runOnMainSync { session.signIn(credentials, "1", "2", store) }
+            waitUntil { !session.busy }
+            assertNotNull(session.message, session.login)
+            main.runOnMainSync { session.close() }
+            waitUntil { signOuts.get() == 1 }
             assertEquals(null, session.login)
         } finally {
             store.delete()

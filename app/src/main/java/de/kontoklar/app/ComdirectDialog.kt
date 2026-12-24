@@ -29,7 +29,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -75,13 +77,19 @@ internal class ComdirectSession(private val client: ComdirectClient) : ViewModel
         private set
 
     fun signIn(credentials: ComdirectCredentials, accessNumber: String, pin: String, store: ComdirectCredentialStore) = work {
-        login = withContext(Dispatchers.IO) { client.start(credentials, accessNumber, pin) }
+        login = withContext(Dispatchers.IO) { client.start(credentials, accessNumber, pin).also { if (!isActive) client.signOut(it) } }
         store.save(credentials)
     }
 
     fun download(tan: String) = work {
         val current = login ?: return@work
-        snapshot = withContext(Dispatchers.IO) { client.finish(current, tan) }
+        snapshot = withContext(Dispatchers.IO) {
+            try {
+                client.finish(current, tan)
+            } finally {
+                if (!isActive) client.signOut(current)
+            }
+        }
     }
 
     /** Hands the loaded data over and closes. After a failed save the data stays here for another try. */
@@ -94,9 +102,21 @@ internal class ComdirectSession(private val client: ComdirectClient) : ViewModel
     fun close() {
         if (busy) return
         open = false
+        signOut()
         login = null
         snapshot = null
         message = null
+    }
+
+    /** A running request signs out by itself when it ends. */
+    override fun onCleared() {
+        if (!busy) signOut()
+    }
+
+    /** Outlives this ViewModel, whose own scope is already cancelled when the app closes. */
+    private fun signOut() {
+        val current = login ?: return
+        CoroutineScope(Dispatchers.IO).launch { client.signOut(current) }
     }
 
     private fun work(action: suspend () -> Unit) {
@@ -122,6 +142,7 @@ internal class ComdirectSession(private val client: ComdirectClient) : ViewModel
 internal fun ComdirectDialog(
     session: ComdirectSession,
     credentialStore: ComdirectCredentialStore,
+    hasAccounts: Boolean,
     onSnapshot: (LiveBankSnapshot) -> Unit,
     onOpenApiPage: () -> Unit,
     onForget: () -> Unit
@@ -162,7 +183,9 @@ internal fun ComdirectDialog(
                         TextButton(onClick = onOpenApiPage) { Text("API-Zugang bei comdirect öffnen") }
                         SecretField("Client-ID", clientId, KeyboardType.Password, hidden = false) { clientId = it }
                         SecretField("Client-Secret", clientSecret, KeyboardType.Password) { clientSecret = it }
-                    } else TextButton(onClick = onForget, enabled = !busy) { Text("comdirect aus KontoKlar entfernen") }
+                    }
+                    // A restored backup brings accounts without API access.
+                    if (saved != null || hasAccounts) TextButton(onClick = onForget, enabled = !busy) { Text("comdirect aus KontoKlar entfernen") }
                 } else if (current.tanType == ComdirectTanType.PUSH) {
                     Text("Bestätige die Anmeldung jetzt in der photoTAN-App von comdirect. Tippe erst danach auf „Bestätigt“.", color = Ink)
                 } else {

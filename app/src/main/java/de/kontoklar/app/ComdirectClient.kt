@@ -14,7 +14,7 @@ internal const val COMDIRECT_CONNECTION_ID = "comdirect"
 private const val COMDIRECT_BASE_URL = "https://api.comdirect.de"
 private const val COMDIRECT_API = "/api"
 private const val MAX_COMDIRECT_RESPONSE_BYTES = 20 * 1024 * 1024
-private const val MAX_COMDIRECT_PAGES = 100
+private const val MAX_COMDIRECT_PAGES = 500
 private const val INCOMPLETE_COMDIRECT_LIST = "comdirect hat die Liste nicht vollständig geliefert."
 
 internal class ComdirectResponse(val status: Int, val body: String, val authenticationInfo: String? = null)
@@ -37,7 +37,7 @@ internal class ComdirectLogin(
     val tanType: ComdirectTanType,
     /** The photoTAN image as Base64 PNG or the masked phone number. */
     val challenge: String,
-    var token: String
+    @Volatile var token: String
 ) {
     var tanAccepted = false
     var mayReadAccounts = false
@@ -58,6 +58,15 @@ internal class ComdirectClient(private val http: ComdirectHttp = ComdirectHttp(:
             credentials, "grant_type" to "password", "username" to accessNumber, "password" to pin,
             failure = "comdirect hat die Anmeldung abgelehnt. Prüfe Zugangsnummer, PIN und API-Zugangsdaten. Nach drei falschen PIN-Eingaben sperrt comdirect den Zugang."
         )
+        try {
+            return requestTan(credentials, token)
+        } catch (failure: Exception) {
+            revoke(token)
+            throw failure
+        }
+    }
+
+    private fun requestTan(credentials: ComdirectCredentials, token: String): ComdirectLogin {
         val requestSession = UUID.randomUUID().toString().replace("-", "")
         val sessions = call("GET", "$COMDIRECT_API/session/clients/user/v1/sessions", token, requestSession)
         val sessionId = JSONArray(sessions.body).optJSONObject(0)?.text("identifier").orEmpty()
@@ -103,9 +112,20 @@ internal class ComdirectClient(private val http: ComdirectHttp = ComdirectHttp(:
             login.mayReadAccounts = true
         }
         val snapshot = loadSnapshot(login)
-        // The token expires on its own after ten minutes, so a failed sign-out must not lose the data.
-        runCatching { http.send("DELETE", "/oauth/revoke", authorization(login.token), null) }
+        signOut(login)
         return snapshot
+    }
+
+    /** Ends the access at the bank, once. */
+    fun signOut(login: ComdirectLogin) {
+        val token = login.token
+        login.token = ""
+        if (token.isNotBlank()) revoke(token)
+    }
+
+    /** The token expires on its own after ten minutes, so a failure here must not hide the result or its error. */
+    private fun revoke(token: String) {
+        runCatching { http.send("DELETE", "/oauth/revoke", authorization(token), null) }
     }
 
     private fun loadSnapshot(login: ComdirectLogin): LiveBankSnapshot {
@@ -131,6 +151,8 @@ internal class ComdirectClient(private val http: ComdirectHttp = ComdirectHttp(:
     /** Pages through a list; comdirect names the offset "paging-first" and the total "matches". */
     private fun loadAll(login: ComdirectLogin, path: String): List<JSONObject> {
         val values = mutableListOf<JSONObject>()
+        var expected = -1
+        var previous = ""
         repeat(MAX_COMDIRECT_PAGES) {
             val page = if (values.isEmpty()) path else "$path${if ('?' in path) '&' else '?'}paging-first=${values.size}"
             val json = JSONObject(call("GET", page, login.token, login.requestSession).body)
@@ -138,6 +160,11 @@ internal class ComdirectClient(private val http: ComdirectHttp = ComdirectHttp(:
             val paging = json.obj("paging")
             val total = paging.optInt("matches", -1)
             check(rows != null && total >= 0 && paging.optInt("index", values.size) == values.size) { INCOMPLETE_COMDIRECT_LIST }
+            // A booking that arrives meanwhile moves the others to a later page, and one would be read twice.
+            check(expected < 0 || total == expected) { "Bei comdirect kam gerade eine Buchung dazu. Lade noch einmal." }
+            expected = total
+            check(rows.length() == 0 || rows.toString() != previous) { INCOMPLETE_COMDIRECT_LIST }
+            previous = rows.toString()
             repeat(rows.length()) { values += rows.getJSONObject(it) }
             if (values.size >= total) return values
             check(rows.length() > 0) { INCOMPLETE_COMDIRECT_LIST }
@@ -255,7 +282,7 @@ private fun comdirectTransaction(json: JSONObject, iban: String, ids: StatementI
     val reference = json.text("reference")
     val description = listOf(type, comdirectPurpose(json.text("remittanceInfo"))).filter(String::isNotBlank).joinToString(" · ").take(800)
     return BankTransaction(
-        id = ids.comdirect(iban, date, amount, reference),
+        id = ids.comdirect(iban, date, amount, reference, description),
         accountIban = iban,
         date = date,
         counterparty = partner.ifBlank { type }.ifBlank { "Unbekannter Zahlungspartner" }.take(120),

@@ -64,6 +64,51 @@ internal fun importResultText(statement: ParsedBankStatement, newTransactions: I
     }
 }
 
+/**
+ * The bookings of [incoming] that are not in [known] yet. comdirect's CSV, Finanzreport and API describe the same
+ * booking differently, so there the bank's reference decides, and without one the day, amount and partner.
+ */
+internal fun newBookings(known: List<BankTransaction>, incoming: List<BankTransaction>): List<BankTransaction> {
+    val knownIds = known.mapTo(hashSetOf(), BankTransaction::id)
+    val incomingIds = incoming.mapTo(hashSetOf(), BankTransaction::id)
+    val fresh = incoming.filterNot { it.id in knownIds }.map(::ReferencedBooking).toMutableList()
+    val candidates = known.filterNot { it.id in incomingIds }.map(::ReferencedBooking).groupByTo(hashMapOf()) { it.booking.amountCents }
+    for (same in listOf(ReferencedBooking::hasReferenceOf, ReferencedBooking::hasPartnerOf, ReferencedBooking::hasDayOf)) {
+        fresh.removeAll { new ->
+            val equalAmounts = candidates[new.booking.amountCents].orEmpty()
+            val match = equalAmounts.firstOrNull { it.mayShareComdirectAccountWith(new) && same(it, new) }
+            // Each known booking stands for one new booking at most, so a second equal payment is kept.
+            if (match != null) candidates[new.booking.amountCents]?.remove(match)
+            match != null
+        }
+    }
+    return fresh.map { it.booking }
+}
+
+private val comdirectCsvReference = Regex("""\bRef\. (\S+)""")
+
+private class ReferencedBooking(val booking: BankTransaction) {
+    private val iban = booking.accountIban
+    private val reference = booking.reference.ifBlank { comdirectCsvReference.find(booking.description)?.groupValues?.get(1).orEmpty() }
+
+    /** The CSV names no account. All comdirect bank codes start with 200411. */
+    fun mayShareComdirectAccountWith(other: ReferencedBooking) =
+        (iban == other.iban || iban.isBlank() || other.iban.isBlank()) && (iban.startsWith("200411", 4) || other.iban.startsWith("200411", 4))
+
+    fun hasReferenceOf(other: ReferencedBooking) = reference.isNotBlank() && reference == other.reference
+
+    fun hasPartnerOf(other: ReferencedBooking) = mayBeOnDayOf(other) && (names(other) || other.names(this))
+
+    fun hasDayOf(other: ReferencedBooking) = mayBeOnDayOf(other) && iban == other.iban
+
+    private fun mayBeOnDayOf(other: ReferencedBooking) =
+        booking.date == other.booking.date && (reference.isBlank() || other.reference.isBlank())
+
+    private fun names(other: ReferencedBooking) = other.booking.counterparty.let {
+        booking.counterparty.equals(it, ignoreCase = true) || booking.description.contains(it, ignoreCase = true)
+    }
+}
+
 private const val MAX_CAMT_BYTES = 20L * 1024 * 1024
 private const val CAMT_ENTRY_LIMIT = 50_000
 

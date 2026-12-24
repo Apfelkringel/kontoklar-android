@@ -236,8 +236,7 @@ private fun KontoKlarApp(comdirect: ComdirectSession) {
                         ?: error("Der Kontoauszug kann nicht gelesen werden.")
                 }
             }.onSuccess { statement ->
-                val existingIds = bankTransactions.mapTo(hashSetOf(), BankTransaction::id)
-                val newTransactions = statement.transactions.filterNot { it.id in existingIds }
+                val newTransactions = newBookings(bankTransactions, statement.transactions)
                 if (statement.securities.isNotEmpty()) {
                     val localAccount = BankAccountSummary(
                         id = LOCAL_TRADE_REPUBLIC_ACCOUNT_ID,
@@ -308,8 +307,7 @@ private fun KontoKlarApp(comdirect: ComdirectSession) {
     LaunchedEffect(taxDeadlines, resumeVersion) { withContext(Dispatchers.Default) { TaxDeadlineReminderScheduler.reconcile(context, taxDeadlines) } }
 
     fun persistBankSnapshot(snapshot: LiveBankSnapshot): Int {
-        val known = bankTransactions.mapTo(hashSetOf(), BankTransaction::id)
-        val fresh = snapshot.transactions.filterNot { it.id in known }
+        val fresh = newBookings(bankTransactions, snapshot.transactions)
         val merged = fresh + bankTransactions
         // Saved before shown, so a failed save can be repeated without losing the new bookings.
         if (fresh.isNotEmpty()) store.saveBankTransactions(merged)
@@ -395,6 +393,7 @@ private fun KontoKlarApp(comdirect: ComdirectSession) {
     if (comdirect.open) ComdirectDialog(
         session = comdirect,
         credentialStore = comdirectCredentials,
+        hasAccounts = bankAccounts.any { it.connectionId == COMDIRECT_CONNECTION_ID },
         onSnapshot = { snapshot ->
             toast = "${persistBankSnapshot(snapshot)} neue Umsätze von comdirect geladen"
         },

@@ -159,4 +159,33 @@ class ComdirectClientTest {
         assertTrue(runCatching { client.finish(login) }.exceptionOrNull()!!.message!!.contains("Nachkommastellen"))
         assertEquals("the next download works again", 3, client.finish(login).transactions.size)
     }
+
+    @Test fun endsTheAccessWhenTheTanRequestFails() {
+        val bank = FakeComdirect(tanType = "UNKNOWN")
+        assertTrue(runCatching { ComdirectClient(bank).start(credentials, "1", "2") }.exceptionOrNull()!!.message!!.contains("UNKNOWN"))
+        assertEquals("/oauth/revoke" to "Bearer first", bank.requests.last().let { it.path to it.headers["Authorization"] })
+    }
+
+    @Test fun endsTheAccessOnce() {
+        val bank = FakeComdirect()
+        val client = ComdirectClient(bank)
+        val login = client.start(credentials, "1", "2")
+        client.signOut(login)
+        client.signOut(login)
+        assertEquals(1, bank.requests.count { it.path == "/oauth/revoke" })
+    }
+
+    @Test fun refusesRepeatedAndShiftedPages() {
+        val bank = FakeComdirect()
+        val client = ComdirectClient(bank)
+        val login = client.start(credentials, "1", "2")
+        val path = "GET /api/banking/clients/user/v2/accounts/balances"
+        fun page(total: Int, account: String) = ComdirectResponse(200, """{"paging":{"matches":$total},"values":[{"accountId":"$account"}]}""")
+        bank.overrides[path] = ArrayDeque(listOf(page(2, "A"), page(2, "A")))
+        bank.overrides["$path?paging-first=1"] = ArrayDeque(listOf(page(2, "A"), page(3, "B")))
+
+        assertTrue(runCatching { client.finish(login) }.exceptionOrNull()!!.message!!.contains("nicht vollständig"))
+        assertTrue(runCatching { client.finish(login) }.exceptionOrNull()!!.message!!.contains("kam gerade eine Buchung dazu"))
+        assertEquals("the next download works again", 3, client.finish(login).transactions.size)
+    }
 }

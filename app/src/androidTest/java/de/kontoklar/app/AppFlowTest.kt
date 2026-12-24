@@ -99,7 +99,7 @@ class AppFlowTest {
         app.onNodeWithText(formatDate(today.toString())).assertIsDisplayed()
     }
 
-    @Test fun lastDaysOfTheMonthCanBePickedInLandscape() {
+    @Test fun everyDayOfTheMonthCanBeReachedInLandscape() {
         val target = today.withDayOfMonth(28)
         openTab(R.string.nav_expenses)
         app.onNodeWithText("Papierladen").performClick()
@@ -107,9 +107,10 @@ class AppFlowTest {
         try {
             rotate(UiAutomation.ROTATION_FREEZE_90, Configuration.ORIENTATION_LANDSCAPE)
             app.onNodeWithText("Zahlungsdatum").performScrollTo().performClick()
+            app.onNode(calendarDay(today.withDayOfMonth(1))).assertIsDisplayed()
             app.onNode(isDialog() and hasAnyDescendant(hasText("Übernehmen"))).performTouchInput { swipeUp(startY = centerY, endY = top) }
             screenshot("10-kalender-quer")
-            app.onNode(hasText(target.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)), substring = true) and hasClickAction()).assertIsDisplayed().performClick()
+            app.onNode(calendarDay(target)).assertIsDisplayed().performClick()
             app.onNodeWithText("Übernehmen").performClick()
             app.onNodeWithText(formatDate(target.toString())).assertExists()
         } finally {
@@ -144,6 +145,9 @@ class AppFlowTest {
     }
 
     private fun openTab(label: Int) = app.onNode(hasText(app.activity.getString(label)) and hasClickAction()).performClick()
+
+    private fun calendarDay(date: LocalDate) =
+        hasText(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)), substring = true) and hasClickAction()
 
     private fun rotate(rotation: Int, orientation: Int) {
         instrumentation.uiAutomation.setRotation(rotation)

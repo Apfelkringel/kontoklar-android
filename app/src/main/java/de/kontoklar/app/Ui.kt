@@ -2,10 +2,13 @@ package de.kontoklar.app
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -92,7 +95,7 @@ internal fun DateField(isoDate: String, onChange: (String) -> Unit, label: Strin
         interactionSource = interactions
     )
     if (pickerOpen) {
-        val selected = runCatching { LocalDate.parse(isoDate) }.getOrElse { LocalDate.now() }
+        val selected = runCatching { LocalDate.parse(isoDate) }.getOrNull()?.takeIf { it.year in DatePickerDefaults.YearRange } ?: LocalDate.now()
         val state = rememberDatePickerState(initialSelectedDateMillis = selected.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
         DatePickerDialog(
             onDismissRequest = { pickerOpen = false },
@@ -106,7 +109,7 @@ internal fun DateField(isoDate: String, onChange: (String) -> Unit, label: Strin
                 ) { Text("Übernehmen") }
             },
             dismissButton = { TextButton(onClick = { pickerOpen = false }) { Text("Abbrechen") } }
-        ) { DatePicker(state) }
+        ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
     }
 }
 

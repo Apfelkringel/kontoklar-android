@@ -1285,7 +1285,7 @@ private fun InvoiceScreen(invoices: List<Invoice>, onAction: (String) -> Unit, o
     var query by rememberSaveable { mutableStateOf("") }
     val normalizedQuery = query.trim().lowercase()
     val visibleInvoices = invoices.filter { invoice ->
-        normalizedQuery.isBlank() || listOf(invoice.number, invoice.customer, invoice.description, invoice.status, invoice.date, invoice.dueDate)
+        normalizedQuery.isBlank() || listOf(invoice.number, invoice.customer, invoice.description, invoice.status, invoice.date, invoice.dueDate, formatDate(invoice.date), formatDate(invoice.dueDate))
             .any { it.lowercase().contains(normalizedQuery) }
     }
     LazyColumn(contentPadding = PaddingValues(18.dp, 14.dp, 18.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1318,7 +1318,7 @@ private fun ExpenseScreen(expenses: List<Expense>, onAction: (String) -> Unit, o
     var query by rememberSaveable { mutableStateOf("") }
     val normalizedQuery = query.trim().lowercase()
     val visibleExpenses = expenses.filter { expense ->
-        normalizedQuery.isBlank() || listOf(expense.merchant, expense.category, expense.note, expense.date)
+        normalizedQuery.isBlank() || listOf(expense.merchant, expense.category, expense.note, expense.date, formatDate(expense.date))
             .any { it.lowercase().contains(normalizedQuery) }
     }
     LazyColumn(contentPadding = PaddingValues(18.dp, 14.dp, 18.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

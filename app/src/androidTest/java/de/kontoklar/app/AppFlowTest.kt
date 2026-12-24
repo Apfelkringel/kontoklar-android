@@ -119,6 +119,21 @@ class AppFlowTest {
         }
     }
 
+    @Test fun everyPageIsReachableInLandscape() {
+        try {
+            rotate(UiAutomation.ROTATION_FREEZE_90, Configuration.ORIENTATION_LANDSCAPE)
+            screenshot("11-navigation-quer")
+            listOf(R.string.nav_overview, R.string.nav_invoices, R.string.nav_expenses, R.string.nav_banking, R.string.nav_more).forEach { label ->
+                val title = app.activity.getString(label)
+                app.onNode(hasText(title) and hasClickAction()).assertIsDisplayed()
+                app.onNode(hasText(title) and hasClickAction()).performClick()
+            }
+        } finally {
+            rotate(UiAutomation.ROTATION_FREEZE_0, Configuration.ORIENTATION_PORTRAIT)
+            instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        }
+    }
+
     @Test fun searchFindsTheDateShownInTheList() {
         val shown = formatDate(today.toString())
         openTab(R.string.nav_expenses)

@@ -4,6 +4,12 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 
 ## Unveröffentlicht
 
+- Der Download ist 25 statt 64 MB groß. Die App startet etwas schneller und braucht weniger Speicher.
+- Beträge zwischen −0,01 € und −0,99 € zeigen ihr Minuszeichen.
+- Für Ausgaben, deren Zahlung schon erfasst ist, schlägt die Bankseite keine Buchung mehr vor.
+
+## v0.86.0 – 24.12.2026
+
 - Erfasste Zahlungen bleiben erhalten. Bisher ging der Zahlungsverlauf bei jeder neuen Zahlung verloren. Zahlungen aus Kontoauszügen stellt die App beim Start wieder her. Von Hand erfasste Ausgabenzahlungen und die Daten von Hand erfasster Rechnungszahlungen fehlen weiterhin.
 - Sicherungen mit Zahlungen oder gelöschten Projekten lassen sich wiederherstellen.
 - Neues Aussehen mit eigenem App-Symbol und einheitlichen Farben.
@@ -14,10 +20,7 @@ Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgest
 - Uhrzeit und Akkustand sind über der App wieder lesbar.
 - Die App ist durchgehend deutsch. Die unvollständige englische Übersetzung entfällt.
 - Lizenzen und Versionshinweise öffnen als eigene Seite. Lange Dialoge lassen sich scrollen.
-
-- Der Download ist 25 statt 64 MB groß. Die App startet etwas schneller und braucht weniger Speicher.
-- Beträge zwischen −0,01 € und −0,99 € zeigen ihr Minuszeichen.
-- Für Ausgaben, deren Zahlung schon erfasst ist, schlägt die Bankseite keine Buchung mehr vor.
+- Version 103 / 0.86.0.
 
 ## v0.85.0 – 22.12.2026
 

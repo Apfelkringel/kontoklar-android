@@ -92,6 +92,7 @@ internal fun BankingScreen(
             transaction.reference,
             transaction.accountIban,
             transaction.date,
+            formatDate(transaction.date),
             transaction.userClassification
         ).any { it.lowercase().contains(normalizedTransactionQuery) }
         val matchesFilter = when (transactionFilter) {

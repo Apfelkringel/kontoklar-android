@@ -15,15 +15,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
-private val RecExpenseGreen = Color(0xFF176B52)
-private val RecExpenseInk = Color(0xFF172823)
-private val RecExpenseMuted = Color(0xFF78827D)
 
 @Composable
 fun RecurringExpenseManagerDialog(
@@ -38,30 +34,30 @@ fun RecurringExpenseManagerDialog(
     var editorOpen by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Wiederkehrende Ausgaben", color = RecExpenseInk, fontWeight = FontWeight.Bold) },
+        title = { Text("Wiederkehrende Ausgaben", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Fällige Vorlagen werden erst nach deiner Bestätigung als Ausgabe erfasst. Es werden keine Belege oder Steuerbeträge automatisch erzeugt.", color = RecExpenseMuted, fontSize = 12.sp)
-                if (plans.isEmpty()) Text("Noch keine Ausgabevorlagen", modifier = Modifier.padding(vertical = 18.dp), color = RecExpenseMuted)
+                Text("Fällige Vorlagen werden erst nach deiner Bestätigung als Ausgabe erfasst. Es werden keine Belege oder Steuerbeträge automatisch erzeugt.", color = Muted, fontSize = 12.sp)
+                if (plans.isEmpty()) Text("Noch keine Ausgabevorlagen", modifier = Modifier.padding(vertical = 18.dp), color = Muted)
                 else LazyColumn(Modifier.heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     items(plans, key = RecurringExpensePlan::id) { plan ->
                         val date = runCatching { LocalDate.parse(plan.nextRunDate) }.getOrNull()
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF7F8F5)), shape = RoundedCornerShape(14.dp)) {
+                        Card(colors = CardDefaults.cardColors(containerColor = Canvas), shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(plan.merchant, color = RecExpenseInk, fontWeight = FontWeight.Bold)
-                                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = RecExpenseMuted, fontSize = 11.sp)
+                                        Text(plan.merchant, color = Ink, fontWeight = FontWeight.Bold)
+                                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = Muted, fontSize = 12.sp)
                                     }
-                                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) RecExpenseGreen else RecExpenseMuted, fontSize = 11.sp)
+                                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) Forest else Muted, fontSize = 12.sp)
                                 }
-                                Text("${plan.category} · ${formatEuro(plan.amountCents)}", color = RecExpenseInk, fontWeight = FontWeight.SemiBold)
+                                Text("${plan.category} · ${formatEuro(plan.amountCents)}", color = Ink, fontWeight = FontWeight.SemiBold)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { onToggle(plan) }) { Icon(if (plan.active) Icons.Default.PauseCircle else Icons.Default.PlayCircle, if (plan.active) "Pausieren" else "Fortsetzen", tint = RecExpenseGreen) }
+                                    IconButton(onClick = { onToggle(plan) }) { Icon(if (plan.active) Icons.Default.PauseCircle else Icons.Default.PlayCircle, if (plan.active) "Pausieren" else "Fortsetzen", tint = Forest) }
                                     IconButton(onClick = { onDelete(plan) }) { Icon(Icons.Default.DeleteOutline, "Vorlage löschen", tint = MaterialTheme.colorScheme.error) }
                                     Spacer(Modifier.weight(1f))
                                     val due = plan.active && date != null && !date.isAfter(today)
-                                    Button(onClick = { onGenerate(plan) }, enabled = due, colors = ButtonDefaults.buttonColors(containerColor = RecExpenseGreen)) {
+                                    Button(onClick = { onGenerate(plan) }, enabled = due, colors = ButtonDefaults.buttonColors(containerColor = Forest)) {
                                         Text(if (!plan.active) "Pausiert" else if (due) "Ausgabe erfassen" else "Noch nicht fällig")
                                     }
                                 }
@@ -74,8 +70,8 @@ fun RecurringExpenseManagerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = RecExpenseGreen) } },
-        containerColor = Color.White
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
+        containerColor = Paper
     )
     if (editorOpen) RecurringExpenseEditorDialog(
         onDismiss = { editorOpen = false },
@@ -96,7 +92,7 @@ private fun RecurringExpenseEditorDialog(onDismiss: () -> Unit, onSave: (Recurri
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ausgabe-Wiederholung einrichten", color = RecExpenseInk, fontWeight = FontWeight.Bold) },
+        title = { Text("Ausgabe-Wiederholung einrichten", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedTextField(merchant, { merchant = it; error = null }, label = { Text("Händler / Empfänger") }, singleLine = true)
@@ -113,7 +109,7 @@ private fun RecurringExpenseEditorDialog(onDismiss: () -> Unit, onSave: (Recurri
                     }
                 }
                 DateField(nextDate, { nextDate = it; error = null }, "Nächster Termin", Modifier.fillMaxWidth())
-                Text("Der USt.-Betrag wird nur als manuell eingetragener Belegwert übernommen und ist keine steuerliche Beurteilung.", color = RecExpenseMuted, fontSize = 11.sp)
+                Text("Der USt.-Betrag wird nur als manuell eingetragener Belegwert übernommen und ist keine steuerliche Beurteilung.", color = Muted, fontSize = 12.sp)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
         },
@@ -132,9 +128,9 @@ private fun RecurringExpenseEditorDialog(onDismiss: () -> Unit, onSave: (Recurri
                     RecurringExpensePlan(merchant = merchant.trim(), category = category.trim(), amountCents = cents!!,
                         note = note.trim(), inputVatCents = vat, intervalMonths = interval, nextRunDate = date.toString())
                 }.onSuccess(onSave).onFailure { error = it.message ?: "Die Vorlage ist ungültig." }
-            }) { Text("Vorlage speichern", color = RecExpenseGreen) }
+            }) { Text("Vorlage speichern", color = Forest) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = RecExpenseMuted) } },
-        containerColor = Color.White
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = Muted) } },
+        containerColor = Paper
     )
 }

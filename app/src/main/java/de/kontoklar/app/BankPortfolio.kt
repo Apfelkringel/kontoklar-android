@@ -35,3 +35,7 @@ internal fun euroBankTotals(accounts: List<BankAccountSummary>, securities: List
         accountBalanceMinor = accounts.filter { it.currency.equals("EUR", ignoreCase = true) }.mapNotNull { it.balanceMinor }.sum(),
         portfolioValueMinor = securities.filter { it.marketValueCurrency.equals("EUR", ignoreCase = true) }.mapNotNull { it.marketValueMinor }.sum()
     )
+
+internal fun hasForeignCurrency(accounts: List<BankAccountSummary>, securities: List<BankSecurityPosition>): Boolean =
+    accounts.any { it.balanceMinor != null && !it.currency.equals("EUR", ignoreCase = true) } ||
+        securities.any { it.marketValueMinor != null && !it.marketValueCurrency.equals("EUR", ignoreCase = true) }

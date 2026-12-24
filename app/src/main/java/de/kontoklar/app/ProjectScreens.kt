@@ -18,7 +18,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -61,18 +60,18 @@ fun ProjectManagerDialog(
                             Icon(Icons.Default.Folder, null, tint = Forest)
                             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                 Text(project.name, color = Ink, fontWeight = FontWeight.SemiBold)
-                                if (project.description.isNotBlank()) Text(project.description, color = Muted, fontSize = 11.sp)
-                                Text(if (project.active) "Aktiv" else "Archiviert", color = Muted, fontSize = 11.sp)
-                                Text("Umsatz ${formatEuro(revenue)} · Kosten ${formatEuro(costs)} · Ergebnis ${formatEuro(revenue - costs)}", color = Forest, fontSize = 11.sp)
-                                Text("Arbeitszeit ${minutes / 60} h ${minutes % 60} min", color = Muted, fontSize = 11.sp)
+                                if (project.description.isNotBlank()) Text(project.description, color = Muted, fontSize = 12.sp)
+                                Text(if (project.active) "Aktiv" else "Archiviert", color = Muted, fontSize = 12.sp)
+                                Text("Umsatz ${formatEuro(revenue)} · Kosten ${formatEuro(costs)} · Ergebnis ${formatEuro(revenue - costs)}", color = Forest, fontSize = 12.sp)
+                                Text("Arbeitszeit ${minutes / 60} h ${minutes % 60} min", color = Muted, fontSize = 12.sp)
                                 entries.take(3).forEach { entry ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${formatDate(entry.date)} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                                        Text("${formatDate(entry.date)} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                         IconButton(onClick = { onDeleteTimeEntry(entry) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Default.DeleteOutline, "Arbeitszeit löschen", tint = Muted, modifier = Modifier.size(16.dp)) }
                                     }
                                 }
                             }
-                            TextButton(onClick = { timeEditor = project }) { Text("Zeit", color = Forest, fontSize = 11.sp) }
+                            TextButton(onClick = { timeEditor = project }) { Text("Zeit", color = Forest, fontSize = 12.sp) }
                             IconButton(onClick = { editor = project }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
                             IconButton(onClick = { onDelete(project) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = Muted) }
                         }
@@ -81,7 +80,7 @@ fun ProjectManagerDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Color.White
+        containerColor = Paper
     )
     editor?.let { project ->
         ProjectEditorDialog(project, customers, onDismiss = { editor = null }, onSave = { onSave(it); editor = null })
@@ -126,7 +125,7 @@ private fun ProjectEditorDialog(project: Project, customers: List<Customer>, onD
             }
         }) { Text("Speichern", color = Forest) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
-        containerColor = Color.White
+        containerColor = Paper
     )
 }
 
@@ -155,5 +154,5 @@ private fun TimeEntryEditorDialog(project: Project, onDismiss: () -> Unit, onSav
             note.length > 2000 -> error = "Die Notiz darf höchstens 2.000 Zeichen enthalten."
             else -> onSave(TimeEntry(projectId = project.id, date = date, minutes = parsedMinutes!!, note = note.trim(), hourlyRateCents = parsedRate))
         }
-    }) { Text("Speichern", color = Forest) } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }, containerColor = Color.White)
+    }) { Text("Speichern", color = Forest) } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }, containerColor = Paper)
 }

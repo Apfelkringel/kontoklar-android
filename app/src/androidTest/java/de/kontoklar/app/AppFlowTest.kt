@@ -87,7 +87,7 @@ class AppFlowTest {
         openTab(R.string.nav_expenses)
         screenshot("7-ausgaben")
         app.runOnUiThread { app.activity.onBackPressedDispatcher.onBackPressed() }
-        app.onNodeWithText("Dein Überblick").assertIsDisplayed()
+        app.onNodeWithText("Dir stehen noch 476,00\u00A0€ zu.", substring = true).assertIsDisplayed()
     }
 
     @Test fun paymentDateComesFromACalendar() {
@@ -119,6 +119,21 @@ class AppFlowTest {
         }
     }
 
+    @Test fun everyPageIsReachableInLandscape() {
+        try {
+            rotate(UiAutomation.ROTATION_FREEZE_90, Configuration.ORIENTATION_LANDSCAPE)
+            screenshot("11-navigation-quer")
+            listOf(R.string.nav_overview, R.string.nav_invoices, R.string.nav_expenses, R.string.nav_banking, R.string.nav_more).forEach { label ->
+                val title = app.activity.getString(label)
+                app.onNode(hasText(title) and hasClickAction()).assertIsDisplayed()
+                app.onNode(hasText(title) and hasClickAction()).performClick()
+            }
+        } finally {
+            rotate(UiAutomation.ROTATION_FREEZE_0, Configuration.ORIENTATION_PORTRAIT)
+            instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        }
+    }
+
     @Test fun searchFindsTheDateShownInTheList() {
         val shown = formatDate(today.toString())
         openTab(R.string.nav_expenses)
@@ -137,11 +152,9 @@ class AppFlowTest {
     }
 
     @Test fun overviewShowsAnotherYear() {
+        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Dein Jahr ${today.year}"))
         app.onNodeWithContentDescription("Vorjahr").performClick()
-        app.onNodeWithText("GESTELLTE RECHNUNGEN · ${today.year - 1}").assertIsDisplayed()
-        app.onNodeWithContentDescription("Folgejahr").performClick()
-        app.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Monatsverlauf"))
-        screenshot("9-monatsverlauf")
+        app.onNodeWithText("Dein Jahr ${today.year - 1}").assertIsDisplayed()
     }
 
     private fun openTab(label: Int) = app.onNode(hasText(app.activity.getString(label)) and hasClickAction()).performClick()

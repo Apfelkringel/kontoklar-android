@@ -104,12 +104,12 @@ object InvoiceReminderScheduler {
         return PendingIntent.getBroadcast(context, invoiceId.hashCode(), intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    internal fun markNotified(context: Context, invoiceId: String, dueDate: String) {
+    @Synchronized internal fun markNotified(context: Context, invoiceId: String, dueDate: String) {
         preferences(context).edit().putString("notified_$invoiceId", dueDate).remove("scheduled_$invoiceId").apply()
         updateScheduledIds(context, invoiceId, include = false)
     }
 
-    internal fun alarmUnavailable(context: Context, invoiceId: String) {
+    @Synchronized internal fun alarmUnavailable(context: Context, invoiceId: String) {
         preferences(context).edit().remove("scheduled_$invoiceId").apply()
         updateScheduledIds(context, invoiceId, include = false)
     }

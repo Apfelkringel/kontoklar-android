@@ -91,12 +91,12 @@ object TaxDeadlineReminderScheduler {
     internal fun alreadyNotified(context: Context, deadlineId: String, date: String): Boolean =
         preferences(context).getString("notified_$deadlineId", null) == date
 
-    internal fun markNotified(context: Context, deadlineId: String, date: String) {
+    @Synchronized internal fun markNotified(context: Context, deadlineId: String, date: String) {
         preferences(context).edit().putString("notified_$deadlineId", date).remove("scheduled_$deadlineId").apply()
         updateScheduledIds(context, deadlineId, include = false)
     }
 
-    internal fun alarmUnavailable(context: Context, deadlineId: String) {
+    @Synchronized internal fun alarmUnavailable(context: Context, deadlineId: String) {
         preferences(context).edit().remove("scheduled_$deadlineId").apply()
         updateScheduledIds(context, deadlineId, include = false)
     }

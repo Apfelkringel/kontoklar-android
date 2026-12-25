@@ -19,6 +19,10 @@ const MAX_JSON_BYTES = 64 * 1024;
 const MAX_PROVIDER_JSON_BYTES = 8 * 1024 * 1024;
 const TRANSACTIONS_PER_PAGE = 100;
 const MAX_TRANSACTION_PAGES = 50;
+// The largest page finAPI documents. Together these pages hold what the 50 small ones do.
+const LARGE_PAGE_ROWS = 500;
+const MAX_LARGE_PAGES = 10;
+const LARGE_PAGES_AT_ONCE = 3;
 const ALLOWED_ACCOUNT_TYPES = new Set(["CHECKING", "SAVINGS", "CREDIT_CARD", "SECURITY"]);
 const ACCESS_HOSTS = new Set(["sandbox.finapi.io", "live.finapi.io"]);
 const WEB_FORM_HOSTS = new Set(["webform-sandbox.finapi.io", "webform-live.finapi.io"]);
@@ -297,6 +301,37 @@ async function listConnections(token: string, env: Env): Promise<Array<{ id: str
   });
 }
 
+/**
+ * Loads a whole list in large pages, a few at a time. Returns null when anything is not exactly as expected;
+ * the caller then loads page by page, which also reports the error.
+ */
+async function largePages(env: Env, token: string, endpoint: string, query: Record<string, string>, keys: string[]): Promise<ProviderRow[] | null> {
+  const load = async (page: number) => {
+    const search = new URLSearchParams({ ...query, page: String(page), perPage: String(LARGE_PAGE_ROWS) });
+    const data = await providerJson(env, "access", `${endpoint}?${search}`, token);
+    return { rows: collection(data, keys), paging: isRecord(data.paging) ? data.paging : {} };
+  };
+  try {
+    const first = await load(1);
+    const { pageCount, totalCount } = first.paging;
+    if (typeof pageCount !== "number" || pageCount > MAX_LARGE_PAGES) return null;
+    const rows = first.rows;
+    for (let page = 2; page <= pageCount; page += LARGE_PAGES_AT_ONCE) {
+      const numbers: number[] = Array.from({ length: Math.min(LARGE_PAGES_AT_ONCE, pageCount - page + 1) }, (_, index) => page + index);
+      // Waits for all of them, so that none is still running when the small pages start.
+      for (const next of await Promise.allSettled(numbers.map(load))) {
+        if (next.status === "rejected" || next.value.paging.pageCount !== pageCount || next.value.paging.totalCount !== totalCount) return null;
+        rows.push(...next.value.rows);
+      }
+    }
+    // A booking that arrives or disappears in between moves the others to another page.
+    const complete = rows.length === totalCount && new Set(rows.map((row) => row.id)).size === totalCount;
+    return complete ? rows : null;
+  } catch {
+    return null;
+  }
+}
+
 async function connectionSnapshot(
   connection: { id: string; bankName: string; status: string },
   token: string,
@@ -329,9 +364,15 @@ async function connectionSnapshot(
     });
   }
 
-  const transactions: ProviderRow[] = [];
+  const securityAccountIds = accounts.filter((account) => String(account.type).toUpperCase() === "SECURITY").map((account) => String(account.id));
+  const [allTransactions, allSecurities] = await Promise.all([
+    accountIds.length > 0 ? largePages(env, token, "/api/v2/transactions", { view: "userView", accountIds: accountIds.join(",") }, ["transactions", "items"]) : null,
+    securityAccountIds.length > 0 ? largePages(env, token, "/api/v2/securities", { accountIds: securityAccountIds.join(",") }, ["securities", "items"]) : null,
+  ]);
+
+  const transactions = allTransactions ?? [];
   let hasMoreTransactions = false;
-  for (let page = 1; page <= MAX_TRANSACTION_PAGES && accountIds.length > 0; page++) {
+  for (let page = 1; page <= MAX_TRANSACTION_PAGES && accountIds.length > 0 && !allTransactions; page++) {
     const query = new URLSearchParams({ view: "userView", accountIds: accountIds.join(","), page: String(page), perPage: String(TRANSACTIONS_PER_PAGE) });
     const data = await providerJson(env, "access", `/api/v2/transactions?${query}`, token);
     const rows = collection(data, ["transactions", "items"]);
@@ -351,10 +392,9 @@ async function connectionSnapshot(
   }
   if (hasMoreTransactions) throw new HttpError(502, "Der Abruf der Umsätze hat das sichere Seitenlimit erreicht. Bitte erneut synchronisieren.");
 
-  const securityAccountIds = accounts.filter((account) => String(account.type).toUpperCase() === "SECURITY").map((account) => String(account.id));
-  const securities: ProviderRow[] = [];
+  const securities = allSecurities ?? [];
   let hasMoreSecurities = false;
-  for (let page = 1; page <= MAX_TRANSACTION_PAGES && securityAccountIds.length > 0; page++) {
+  for (let page = 1; page <= MAX_TRANSACTION_PAGES && securityAccountIds.length > 0 && !allSecurities; page++) {
     const query = new URLSearchParams({ accountIds: securityAccountIds.join(","), page: String(page), perPage: String(TRANSACTIONS_PER_PAGE) });
     const data = await providerJson(env, "access", `/api/v2/securities?${query}`, token);
     const rows = collection(data, ["securities", "items"]);
@@ -559,7 +599,10 @@ async function providerFetch(
     ...(body ? { body: JSON.stringify(body) } : {}),
     redirect: "error",
   });
-  if (!response.ok && !acceptedStatuses.includes(response.status)) throw providerError(response.status);
+  if (!response.ok && !acceptedStatuses.includes(response.status)) {
+    await response.body?.cancel().catch(() => undefined);
+    throw providerError(response.status);
+  }
   return response;
 }
 

@@ -557,3 +557,102 @@ test("deletes the installation without contacting finAPI when no provider user e
     globalThis.fetch = originalFetch;
   }
 });
+
+/** An account with invented rows. Later pages answer first. [large] may change or refuse the answers to large pages. */
+async function snapshotFrom(bookings: number, large?: (answer: Response, page: number, kind: string) => Response | Promise<Response>, securities = 130) {
+  const originalFetch = globalThis.fetch;
+  const requests: string[] = [];
+  const open: Record<string, number> = { transactions: 0, securities: 0 };
+  const errorBodies: Response[] = [];
+  let mostOpen = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.pathname === "/api/v2/oauth/token") return Response.json({ access_token: "token" });
+    if (url.pathname === "/api/v2/users" && init?.method === "POST") return Response.json({ id: "user" }, { status: 201 });
+    if (url.pathname === "/api/v2/bankConnections") return Response.json({ bankConnections: [{ id: 987, bank: { name: "C24" }, updateStatus: "READY" }] });
+    if (url.pathname === "/api/v2/accounts") return Response.json({ accounts: [{ id: 77, accountCurrency: "EUR" }, { id: 88, accountType: "SECURITY", accountCurrency: "EUR" }] });
+    const kind = url.pathname.split("/").at(-1)!;
+    const page = Number(url.searchParams.get("page"));
+    const perPage = Number(url.searchParams.get("perPage"));
+    requests.push(`${kind} ${page}/${perPage}`);
+    if (perPage === 100) {
+      assert.deepEqual(open, { transactions: 0, securities: 0 }, "small pages start alone");
+      assert.ok(errorBodies.every((error) => error.bodyUsed), "refused answers are closed");
+    }
+    open[kind]++;
+    mostOpen = Math.max(mostOpen, open[kind]);
+    await new Promise((resolve) => setTimeout(resolve, perPage === 500 ? 12 - page : 0));
+    open[kind]--;
+    const total = kind === "transactions" ? bookings : securities;
+    const rows = Array.from({ length: Math.max(0, Math.min(perPage, total - (page - 1) * perPage)) }, (_, index) => {
+      const id = (page - 1) * perPage + index;
+      return kind === "transactions"
+        ? { id, accountId: 77, amount: id % 9 ? id / 100 : 0, currency: id % 50 ? "EUR" : "USD", bankBookingDate: "2026-09-16", purpose: `Zahlung ${id}` }
+        : { id, accountId: 88, name: `Papier ${id}` };
+    });
+    const answer = Response.json({ [kind]: rows, paging: { page, perPage, pageCount: Math.max(1, Math.ceil(total / perPage)), totalCount: total } });
+    const given = perPage === 500 && large ? await large(answer, page, kind) : answer;
+    if (!given.ok) errorBodies.push(given);
+    return given;
+  };
+  try {
+    const response = await worker.fetch(new Request("https://api.test/v1/connections/987", {
+      headers: { Authorization: `Bearer ${"Y".repeat(43)}`, "CF-Connecting-IP": "192.0.2.50" },
+    }), baseEnv() as never, {} as never);
+    return { status: response.status, body: await response.text(), requests, mostOpen };
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+const refused = () => new Response("refused", { status: 400 });
+
+async function changed(answer: Response, change: (paging: Record<string, unknown>, rows: Array<Record<string, unknown>>) => void) {
+  const data = await answer.json() as { transactions: Array<Record<string, unknown>>; securities: Array<Record<string, unknown>>; paging: Record<string, unknown> };
+  change(data.paging, data.transactions ?? data.securities);
+  return Response.json(data);
+}
+
+test("large pages give the same snapshot as small ones", async () => {
+  for (const bookings of [0, 1, 499, 500, 501, 1_000, 1_501, 4_999, 5_000]) {
+    const fast = await snapshotFrom(bookings);
+    const slow = await snapshotFrom(bookings, refused);
+    assert.equal(fast.status, 200);
+    assert.equal(fast.body, slow.body, `${bookings} bookings`);
+    assert.ok(fast.requests.every((request) => request.endsWith("/500")), `${bookings} bookings: ${fast.requests}`);
+    assert.ok(slow.requests.includes("transactions 1/100"));
+    assert.ok(fast.mostOpen <= 3, `${fast.mostOpen} requests at once`);
+  }
+});
+
+test("anything unexpected in large pages leads back to small pages", async () => {
+  const expected = await snapshotFrom(1_200, refused, 1_200);
+  const oddities: Record<string, (answer: Response, page: number) => Response | Promise<Response>> = {
+    "too many requests": () => new Response("slow down", { status: 429 }),
+    "one page fails": (answer, page) => page === 2 ? new Response("busy", { status: 503 }) : answer,
+    "connection drops": (answer, page) => { if (page === 3) throw new TypeError("dropped"); return answer; },
+    "no JSON": () => new Response("<html>"),
+    "no paging": (answer) => changed(answer, (paging) => { delete paging.pageCount; delete paging.totalCount; }),
+    "no total": (answer) => changed(answer, (paging) => { delete paging.totalCount; }),
+    "odd page count": (answer) => changed(answer, (paging) => { paging.pageCount = 1.5; }),
+    "too few pages": (answer) => changed(answer, (paging) => { paging.pageCount = 1; }),
+    "smaller pages than asked for": (answer) => changed(answer, (_, rows) => { rows.splice(100); }),
+    "a new booking in between": (answer, page) => changed(answer, (paging) => { if (page === 3) paging.totalCount = 1_201; }),
+    "the same booking twice": (answer, page) => changed(answer, (_, rows) => { if (page === 2) rows[0].id = 0; }),
+    "one booking too many": (answer, page) => changed(answer, (_, rows) => { if (page === 2) rows.push({ ...rows[0] }); }),
+  };
+  for (const [name, large] of Object.entries(oddities)) {
+    for (const list of ["transactions", "securities"]) {
+      const actual = await snapshotFrom(1_200, (answer, page, kind) => kind === list ? large(answer, page) : answer, 1_200);
+      assert.equal(actual.status, 200, `${name}, ${list}`);
+      assert.equal(actual.body, expected.body, `${name}, ${list}`);
+      assert.deepEqual(actual.requests.filter((request) => request.endsWith("/100")), Array.from({ length: 12 }, (_, index) => `${list} ${index + 1}/100`), `${name}, ${list}`);
+    }
+  }
+});
+
+test("more bookings than allowed are still refused", async () => {
+  const actual = await snapshotFrom(5_001);
+  assert.equal(actual.status, 502);
+  assert.deepEqual(JSON.parse(actual.body), { error: "Der Abruf der Umsätze hat das sichere Seitenlimit erreicht. Bitte erneut synchronisieren." });
+});

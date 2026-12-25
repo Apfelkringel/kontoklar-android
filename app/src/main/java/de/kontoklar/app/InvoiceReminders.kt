@@ -20,6 +20,18 @@ private const val REMINDER_CHANNEL_ID = "invoice_payment_reminders"
 private const val EXTRA_INVOICE_ID = "invoice_id"
 private const val EXTRA_DUE_DATE = "invoice_due_date"
 
+/** Android allows an app 500 alarms. The next reminders get a place, later ones when the app is opened again. */
+internal const val MAX_INVOICE_ALARMS = 400
+internal const val MAX_TAX_ALARMS = 50
+
+/** False when all 500 places are taken, for example by alarms of an older version. The next attempt follows on return to the app. */
+internal fun setReminderAlarm(context: Context, triggerAt: Long, operation: PendingIntent): Boolean = try {
+    (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+    true
+} catch (_: IllegalStateException) {
+    false
+}
+
 fun invoiceReminderAtMillis(dueDate: String, zone: ZoneId): Long? {
     val parsedDueDate = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return null
     return parsedDueDate.plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
@@ -57,8 +69,7 @@ object InvoiceReminderScheduler {
         if (!force && prefs.getString(scheduledKey, null) == dueDateText && alarmPendingIntentNoCreate(context, invoice.id) != null) return
         cancelAlarm(context, invoice.id)
         val triggerAt = invoiceReminderAtMillis(dueDateText, ZoneId.systemDefault()) ?: return
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+        if (!setReminderAlarm(context, triggerAt, operation)) return
         prefs.edit().putString(scheduledKey, dueDateText).apply()
         updateScheduledIds(context, invoice.id, include = true)
     }
@@ -71,9 +82,16 @@ object InvoiceReminderScheduler {
     }
 
     @Synchronized fun reconcile(context: Context, invoices: List<Invoice>, forceSchedule: Boolean = false) {
-        val activeIds = invoices.filter { it.status != "Entwurf" && invoiceOutstandingCents(it) > 0 }.mapTo(mutableSetOf()) { it.id }
+        val active = invoices.filter { it.status != "Entwurf" && invoiceOutstandingCents(it) > 0 }
+        val activeIds = active.mapTo(mutableSetOf()) { it.id }
         (remindedIds(context) - activeIds).forEach { cancel(context, it) }
-        invoices.filter { it.id in activeIds }.forEach { schedule(context, it, forceSchedule) }
+        val laterIds = active.filterNot { alreadyNotified(context, it.id, it.dueDate) }.sortedBy(Invoice::dueDate)
+            .drop(MAX_INVOICE_ALARMS).mapTo(mutableSetOf()) { it.id }
+        laterIds.filter { preferences(context).contains("scheduled_$it") }.forEach {
+            cancelAlarm(context, it)
+            clearScheduledMarker(context, it)
+        }
+        invoices.filter { it.id in activeIds && it.id !in laterIds }.forEach { schedule(context, it, forceSchedule) }
     }
 
     /** Every invoice with a planned or shown reminder. All others have nothing to cancel. */

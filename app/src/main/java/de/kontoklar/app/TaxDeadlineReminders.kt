@@ -51,14 +51,9 @@ object TaxDeadlineReminderScheduler {
         val key = "scheduled_${deadline.id}"
         if (prefs.getString(key, null) == deadline.dueDate && pendingIntent(context, deadline.id, deadline.dueDate, PendingIntent.FLAG_NO_CREATE) != null) return
         cancelAlarm(context, deadline.id)
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val operation = pendingIntent(context, deadline.id, deadline.dueDate, PendingIntent.FLAG_UPDATE_CURRENT)
             ?: error("Die Steuertermin-Erinnerung konnte nicht eingerichtet werden.")
-        alarm.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            triggerAt,
-            operation
-        )
+        if (!setReminderAlarm(context, triggerAt, operation)) return
         prefs.edit().putString(key, deadline.dueDate).apply()
         updateScheduledIds(context, deadline.id, include = true)
     }
@@ -74,7 +69,14 @@ object TaxDeadlineReminderScheduler {
         val activeIds = deadlines.filterNot(TaxDeadline::completed).mapTo(mutableSetOf(), TaxDeadline::id)
         val scheduledIds = preferences(context).getStringSet("scheduled_deadline_ids", emptySet()).orEmpty().toSet()
         (scheduledIds - activeIds).forEach { cancel(context, it) }
-        deadlines.forEach { deadline ->
+        val laterIds = deadlines.filter {
+            !it.completed && taxDeadlineReminderAtMillis(it.dueDate, ZoneId.systemDefault()) != null && !alreadyNotified(context, it.id, it.dueDate)
+        }.sortedBy(TaxDeadline::dueDate).drop(MAX_TAX_ALARMS).mapTo(mutableSetOf(), TaxDeadline::id)
+        laterIds.filter { preferences(context).contains("scheduled_$it") }.forEach {
+            cancelAlarm(context, it)
+            clearScheduledMarker(context, it)
+        }
+        deadlines.filterNot { it.id in laterIds }.forEach { deadline ->
             if (deadline.completed) cancel(context, deadline.id)
             else if (forceSchedule) {
                 cancelAlarm(context, deadline.id)

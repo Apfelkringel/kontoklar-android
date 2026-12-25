@@ -1,7 +1,6 @@
 package de.kontoklar.app
 
 import android.content.Context
-import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
@@ -34,13 +33,11 @@ class LargeLocalDataTest {
     private val invoice = Invoice(id = "invoice-1", number = "RE-2026-0001", customer = "Muster GmbH", description = "Beratung", amountCents = 10_000, status = "Versendet")
 
     @Before fun setUp() {
-        context = object : ContextWrapper(targetContext) {
-            override fun getSharedPreferences(name: String, mode: Int) = targetContext.getSharedPreferences(preferencesName, mode)
-        }
+        context = isolatedContext(preferencesName)
     }
 
     @After fun tearDown() {
-        targetContext.deleteSharedPreferences(preferencesName)
+        LocalData(context).clearAllLocalData()
         receipts.forEach(File::delete)
     }
 
@@ -176,8 +173,15 @@ class LargeLocalDataTest {
 
     private fun storeDamagedBookings() = storeDamaged("bank_transactions")
 
-    /** Up to Android 9 the old way damages the value by itself, elsewhere one changed byte stands in for it. */
+    /**
+     * Puts all lists back where version 0.88.0 kept them, one of them damaged. Up to Android 9 the old way damages the
+     * value by itself, elsewhere one changed byte stands in for it.
+     */
     private fun storeDamaged(list: String): String {
+        val secure = SecureLocalPreferences(context)
+        val store = LocalStore.of(context, secure)
+        val lists = (LocalStore.OLD_KEYS - "business_profile").associateWith { store.stored(it).toString() }
+        check(store.clear() && secure.putStrings(lists))
         val bytes = Base64.getDecoder().decode(encryptLikeVersion088("[${text(200_000)}]"))
         if (Build.VERSION.SDK_INT >= 29) bytes[bytes.size / 2] = (bytes[bytes.size / 2].toInt() xor 1).toByte()
         val value = "KKENC1:" + Base64.getEncoder().encodeToString(bytes)

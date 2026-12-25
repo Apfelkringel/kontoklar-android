@@ -56,10 +56,11 @@ class BankPortfolioPersistenceTest {
             store.saveBankSecurities(positions)
             store.saveBankTransactions(transactions)
 
-            val rawPreferences = context.getSharedPreferences("kontoklar_data_v1", Context.MODE_PRIVATE)
-            assertTrue(rawPreferences.getString("bank_accounts", "")!!.startsWith("KKENC1:"))
-            assertTrue(rawPreferences.getString("bank_securities", "")!!.startsWith("KKENC1:"))
-            assertFalse(rawPreferences.getString("bank_securities", "")!!.contains("Test ETF Secret"))
+            val database = context.getDatabasePath("kontoklar_data.db")
+            val files = database.parentFile!!.listFiles { file -> file.name.startsWith(database.name) }!!
+            assertTrue(files.any { it.name.endsWith("-wal") && it.length() > 0 })
+            files.forEach { file -> assertFalse(file.name, String(file.readBytes(), Charsets.ISO_8859_1).contains("Test ETF Secret")) }
+            assertEquals(emptySet<String>(), context.getSharedPreferences("kontoklar_data_v1", Context.MODE_PRIVATE).all.keys)
 
             val snapshot = JSONObject(store.exportSnapshot().toString())
             assertEquals(2, snapshot.getJSONArray("bankAccounts").length())

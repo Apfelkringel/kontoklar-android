@@ -25,10 +25,13 @@ class DamagedListsNoticeTest {
         override fun before() {
             val context = instrumentation.targetContext
             if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
-            LocalData(context).apply {
+            val saved = LocalData(context).run {
                 clearAllLocalData()
                 saveInvoices(listOf(Invoice(number = "RE-0001", customer = "Café Beispiel", description = "Speisekarte", amountCents = 47_600, vatRatePercent = 19, status = "Versendet")))
+                exportSnapshot().getJSONArray("invoices").toString().also { clearAllLocalData() }
             }
+            // Version 0.88.0 kept its lists here.
+            check(SecureLocalPreferences(context).putStrings(mapOf("invoices" to saved)))
             val preferences = context.getSharedPreferences("kontoklar_data_v1", Context.MODE_PRIVATE)
             val invoices = preferences.getString("invoices", null)!!
             val swapped = if (invoices[40] == 'A') 'B' else 'A'

@@ -182,8 +182,7 @@ class BankMatchesAndroidTest {
         val anyWord = Regex("(?<![\\p{L}\\p{N}])(?:${words.joinToString("|")})(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
         val (oldB, newB) = matchers[words.indexOf("b")]
         var found = 0
-        // Chinese, Korean and private characters have no upper and lower case. All of them passed once and take several minutes.
-        for (code in (0..0x33FF) + (0xA000..0xABFF) + (0xD800..0xDFFF) + (0xF900..0xFFFF)) {
+        for (code in 0..0xFFFF) {
             // Older Android does not notice the native memory of the many regex searches.
             if (code % 1024 == 0) Runtime.getRuntime().gc()
             val char = code.toChar()
@@ -192,7 +191,8 @@ class BankMatchesAndroidTest {
                 assertEquals("U+${code.toString(16)} beside a word", oldB.match(transaction), newB.match(transaction))
             }
             for (part in listOf("$char", "$char$char", "Stra${char}e", "f${char}")) {
-                if (!anyWord.containsMatchIn(part)) continue
+                // "f-" also contains a word, but that is the case from above and comes up thousands of times.
+                if (!anyWord.matches(part)) continue
                 found++
                 Runtime.getRuntime().gc()
                 for (text in listOf(part, "b $part b", "b-$part b")) {
@@ -201,7 +201,7 @@ class BankMatchesAndroidTest {
                 }
             }
         }
-        assertTrue("$found texts contained a word", found > 80)
+        assertTrue("$found texts were a word", found > 80)
     }
 
     @Test fun sharpSInEveryPositionMatchesAsBefore() {

@@ -106,6 +106,7 @@ private fun KontoKlarApp() {
     val context = LocalContext.current
     val resumeVersion = (context as? MainActivity)?.resumeVersion ?: 0
     val store = remember { LocalData(context) }
+    if (spaceIsMissing(store)) return
     val data = remember { AppState(store) }
     var invoices by data::invoices
     var invoicePayments by data::invoicePayments

@@ -1,6 +1,7 @@
 package de.kontoklar.app
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.json.JSONArray
@@ -10,6 +11,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,6 +39,7 @@ class LocalStoreTest {
     private fun <T> afterRestart(work: LocalStore.() -> T): T = LocalStore(file, preferences, blockItems = 4).run { try { work() } finally { close() } }
 
     @Before @After fun clear() {
+        LocalStore.usableSpace = File::getUsableSpace
         store.close()
         LocalData(context).clearAllLocalData()
     }
@@ -259,6 +262,62 @@ class LocalStoreTest {
         assertEquals(0, rows().size)
 
         edit { execSQL("DROP TRIGGER full") }
+        assertMoved()
+    }
+
+    @Test fun withoutEnoughSpaceNothingMovesUntilThereIsSome() {
+        saveOld()
+        val before = rawPreferences.all
+        LocalStore.usableSpace = { 1_000_000 }
+        repeat(2) {
+            val missing = LocalData(context).missingSpace()!!
+            assertTrue(missing.needed > 1_000_000)
+            assertEquals(1_000_000L, missing.free)
+            assertThrows(NotEnoughSpaceException::class.java) { LocalData(context).invoices() }
+            assertEquals(before, rawPreferences.all)
+            assertFalse(file.exists())
+        }
+        LocalStore.usableSpace = { it.usableSpace }
+        assertNull(LocalData(context).missingSpace())
+        assertMoved()
+    }
+
+    @Test fun aDiskThatFillsUpDuringTheMoveLeavesNothingBehind() {
+        saveOld()
+        val before = rawPreferences.all
+        createEmptyDatabase()
+        edit { execSQL("CREATE TRIGGER full BEFORE INSERT ON blocks WHEN NEW.list = 'expenses' BEGIN SELECT RAISE(ABORT, 'full'); END") }
+        var asked = 0
+        LocalStore.usableSpace = { if (asked++ == 0) Long.MAX_VALUE else 0 }
+        assertEquals(0L, LocalData(context).missingSpace()!!.free)
+        assertTrue(asked > 1)
+        assertEquals(before, rawPreferences.all)
+        assertEquals(emptyList<String>(), file.parentFile!!.list()!!.filter { it.startsWith(file.name) })
+
+        LocalStore.usableSpace = File::getUsableSpace
+        assertNull(LocalData(context).missingSpace())
+        assertMoved()
+    }
+
+    @Test fun theReasonOfAFailedMoveSurvivesWhenSqliteRollsBackByItself() {
+        saveOld()
+        val before = rawPreferences.all
+        createEmptyDatabase()
+        edit { execSQL("CREATE TRIGGER full BEFORE INSERT ON blocks WHEN NEW.list = 'expenses' BEGIN SELECT RAISE(ROLLBACK, 'full'); END") }
+        val error = assertThrows(IllegalStateException::class.java) { afterRestart { read(notes) } }
+        assertTrue("${error.cause}", error.cause is SQLiteConstraintException)
+        assertEquals(before, rawPreferences.all)
+
+        edit { execSQL("DROP TRIGGER full") }
+        assertMoved()
+    }
+
+    @Test fun aFullDiskLaterNeverDeletesTheDatabase() {
+        saveOld()
+        assertMoved()
+        LocalStore.of(context, preferences).close()
+        LocalStore.usableSpace = { 0 }
+        assertNull(LocalData(context).missingSpace())
         assertMoved()
     }
 

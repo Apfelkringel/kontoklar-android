@@ -63,6 +63,8 @@ internal class SecureLocalPreferences(context: Context) {
 
     fun contains(key: String): Boolean = preferences.contains(key)
 
+    fun storedLength(keys: Set<String>): Long = keys.sumOf { preferences.getString(it, null).orEmpty().length.toLong() }
+
     fun remove(keys: Set<String>) {
         if (keys.none(preferences::contains)) return
         preferences.edit().apply { keys.forEach(::remove) }.commit()
@@ -70,9 +72,10 @@ internal class SecureLocalPreferences(context: Context) {
 
     fun clear(): Boolean = preferences.edit().clear().commit()
 
+    /** The lists stay as they are, because only [LocalStore] checks whether there is space to rewrite them. */
     private fun migratePlaintext() {
         val oldValues = preferences.all.mapNotNull { (key, value) ->
-            (value as? String)?.takeUnless { it.startsWith(ENCRYPTED_PREFIX) }?.let { key to it }
+            (value as? String)?.takeUnless { it.startsWith(ENCRYPTED_PREFIX) || key in LocalStore.OLD_KEYS }?.let { key to it }
         }.toMap()
         if (oldValues.isNotEmpty() && !putStrings(oldValues)) {
             throw IllegalStateException("Vorhandene lokale Daten konnten nicht sicher migriert werden.")

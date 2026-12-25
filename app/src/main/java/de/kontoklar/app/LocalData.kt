@@ -219,6 +219,14 @@ class LocalData(context: Context) {
     /** At most one item. It is stored like a list, so that a restore can replace it together with them. */
     private val profileList = StoredList("business_profile", ::businessProfileFromJson, ::businessProfileJson)
 
+    /** Null as soon as the lists can be used. Until then every access to them fails with this exception. */
+    internal fun missingSpace(): NotEnoughSpaceException? = try {
+        store.prepare()
+        null
+    } catch (missing: NotEnoughSpaceException) {
+        missing
+    }
+
     // The preferences go first: old lists left there would otherwise come back into the empty database.
     fun clearAllLocalData(): Boolean = synchronized(store) {
         val cleared = prefs.clear()

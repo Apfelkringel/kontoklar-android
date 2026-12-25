@@ -3,6 +3,7 @@ package de.kontoklar.app
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
+import android.database.sqlite.SQLiteFullException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -19,6 +20,10 @@ internal class StoredList<T>(val name: String, val decode: (JSONObject) -> T, va
     fun with(values: List<T>) = ListChange(this, values)
 }
 
+/** The device has no room for the move. The old lists are untouched and the next access tries again. */
+internal class NotEnoughSpaceException(val needed: Long, val free: Long, cause: Throwable) :
+    IllegalStateException("Zu wenig freier Speicher, um die lokalen Daten zu öffnen.", cause)
+
 internal class ListChange<T>(val list: StoredList<T>, val values: List<T>)
 
 /**
@@ -34,6 +39,9 @@ internal class LocalStore(private val file: File, private val preferences: Secur
     private val lists = HashMap<String, SavedList<*>>()
     private var database: SQLiteDatabase? = null
     private lateinit var dataKey: SecretKey
+
+    /** Opens the database, which takes over the old lists first. Any other access does the same. */
+    fun prepare() { synchronized(this) { open() } }
 
     fun <T> read(list: StoredList<T>): List<T> = synchronized(this) { saved(list).items }
 
@@ -108,41 +116,68 @@ internal class LocalStore(private val file: File, private val preferences: Secur
     }
 
     private fun commit(database: SQLiteDatabase, write: () -> Unit): Boolean = try {
-        database.beginTransactionNonExclusive()
-        try {
-            write()
-            database.setTransactionSuccessful()
-        } finally {
-            database.endTransaction()
-        }
+        transaction(database, write)
         true
     } catch (_: SQLiteException) {
         false
     }
 
-    private fun open(): SQLiteDatabase = database ?: run {
-        var opened = connect()
+    private fun transaction(database: SQLiteDatabase, write: () -> Unit) {
+        database.beginTransactionNonExclusive()
         try {
+            write()
+            database.setTransactionSuccessful()
+        } catch (error: Throwable) {
+            // On a full disk SQLite has already rolled back. Ending the transaction then fails too and would hide the reason.
+            runCatching { database.endTransaction() }
+            throw error
+        }
+        database.endTransaction()
+    }
+
+    private fun open(): SQLiteDatabase = database ?: run {
+        var connection: SQLiteDatabase? = null
+        // While this is true, the old lists are complete and the file holds nothing else.
+        var unfinished = !file.exists()
+        try {
+            var opened = connect().also { connection = it }
             if (opened.version == 0) {
+                unfinished = true
+                if (freeSpace() < neededSpace()) throw SQLiteFullException()
                 val old = OLD_KEYS.filter(preferences::contains)
-                check(commit(opened) { move(opened, old) }) { "Vorhandene lokale Daten konnten nicht sicher migriert werden." }
+                transaction(opened) { move(opened, old) }
                 if (old.isNotEmpty()) {
                     // A new connection has to fetch the rows from the file again.
                     opened.close()
-                    opened = connect()
+                    opened = connect().also { connection = it }
                     dataKey = readKey(opened)
-                    check(old.all { moved(opened, it) }) { "Vorhandene lokale Daten konnten nicht sicher migriert werden." }
+                    check(old.all { moved(opened, it) }) { MOVE_FAILED }
                 }
                 opened.version = 1
+                unfinished = false
             } else dataKey = readKey(opened)
             // From version 1 on the database counts. Old lists that are still there were left by an interrupted start.
             preferences.remove(OLD_KEYS)
+            opened.also { database = it }
         } catch (error: Throwable) {
-            opened.close()
-            throw error
+            val full = error is SQLiteFullException || unfinished && freeSpace() < SPARE_BYTES
+            connection?.close()
+            if (full && unfinished) SQLiteDatabase.deleteDatabase(file)
+            throw when {
+                full -> NotEnoughSpaceException(neededSpace(), freeSpace(), error)
+                unfinished && error is SQLiteException -> IllegalStateException(MOVE_FAILED, error)
+                else -> error
+            }
         }
-        opened.also { database = it }
     }
+
+    private fun freeSpace(): Long = usableSpace(file.parentFile!!)
+
+    /**
+     * The move writes everything twice, into the log and from there into the database, each a little smaller than the old
+     * text. Setting a damaged list aside writes the old file once more.
+     */
+    private fun neededSpace(): Long = 3 * preferences.storedLength(OLD_KEYS) + SPARE_BYTES
 
     private fun connect(): SQLiteDatabase {
         file.parentFile?.mkdirs()
@@ -257,7 +292,12 @@ internal class LocalStore(private val file: File, private val preferences: Secur
     companion object {
         private const val PART_BYTES = 1 shl 20
         private const val DAMAGED_PREFIX = "damaged:"
+        private const val SPARE_BYTES = 1_000_000L
+        private const val MOVE_FAILED = "Vorhandene lokale Daten konnten nicht sicher migriert werden."
         private val stores = HashMap<String, LocalStore>()
+
+        /** Tests replace this to fill the disk. */
+        var usableSpace: (File) -> Long = File::getUsableSpace
 
         /** What versions up to 0.88.0 kept in the preferences and this store takes over. */
         val OLD_KEYS = setOf(

@@ -135,10 +135,14 @@ class TaxDeadlineReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = TaxDeadlineReminderScheduler.deadlineId(intent) ?: return
         val expectedDate = TaxDeadlineReminderScheduler.expectedDate(intent) ?: return
-        val deadline = LocalData(context).taxDeadlines().firstOrNull { it.id == id }
-        if (deadline == null || deadline.completed || deadline.dueDate != expectedDate) {
-            TaxDeadlineReminderScheduler.cancel(context, id)
-            return
+        val store = LocalData(context)
+        // Without space for the move the lists cannot be read, but nobody could change them since the alarm was set either.
+        if (store.missingSpace() == null) {
+            val deadline = store.taxDeadlines().firstOrNull { it.id == id }
+            if (deadline == null || deadline.completed || deadline.dueDate != expectedDate) {
+                TaxDeadlineReminderScheduler.cancel(context, id)
+                return
+            }
         }
         if (TaxDeadlineReminderScheduler.alreadyNotified(context, id, expectedDate)) return
         if (!InvoiceReminderScheduler.notificationsAllowed(context)) {

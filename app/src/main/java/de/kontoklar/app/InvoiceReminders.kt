@@ -138,10 +138,14 @@ class InvoiceReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val invoiceId = InvoiceReminderScheduler.invoiceId(intent) ?: return
         val expectedDueDate = InvoiceReminderScheduler.expectedDueDate(intent) ?: return
-        val invoice = LocalData(context).invoices().firstOrNull { it.id == invoiceId }
-        if (invoice == null || invoice.status == "Entwurf" || invoiceOutstandingCents(invoice) == 0L || invoice.dueDate != expectedDueDate) {
-            InvoiceReminderScheduler.cancel(context, invoiceId)
-            return
+        val store = LocalData(context)
+        // Without space for the move the lists cannot be read, but nobody could change them since the alarm was set either.
+        if (store.missingSpace() == null) {
+            val invoice = store.invoices().firstOrNull { it.id == invoiceId }
+            if (invoice == null || invoice.status == "Entwurf" || invoiceOutstandingCents(invoice) == 0L || invoice.dueDate != expectedDueDate) {
+                InvoiceReminderScheduler.cancel(context, invoiceId)
+                return
+            }
         }
         if (InvoiceReminderScheduler.alreadyNotified(context, invoiceId, expectedDueDate)) return
         if (!InvoiceReminderScheduler.notificationsAllowed(context)) {
@@ -185,6 +189,8 @@ class InvoiceReminderRebootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, "android.intent.action.TIME_SET", "android.intent.action.TIMEZONE_CHANGED", Intent.ACTION_MY_PACKAGE_REPLACED)) return
         val store = LocalData(context)
+        // The app sets the missing alarms when it is opened.
+        if (store.missingSpace() != null) return
         InvoiceReminderScheduler.reconcile(context, store.invoices(), forceSchedule = true)
         TaxDeadlineReminderScheduler.reconcile(context, store.taxDeadlines(), forceSchedule = true)
     }

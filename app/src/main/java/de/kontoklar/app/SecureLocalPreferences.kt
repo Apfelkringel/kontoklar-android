@@ -61,6 +61,13 @@ internal class SecureLocalPreferences(context: Context) {
     fun damagedCopies(): List<String> = preferences.all.keys.filter { it.startsWith(DAMAGED_PREFIX) }.sorted()
         .map { it.removePrefix(DAMAGED_PREFIX) }
 
+    fun contains(key: String): Boolean = preferences.contains(key)
+
+    fun remove(keys: Set<String>) {
+        if (keys.none(preferences::contains)) return
+        preferences.edit().apply { keys.forEach(::remove) }.commit()
+    }
+
     fun clear(): Boolean = preferences.edit().clear().commit()
 
     private fun migratePlaintext() {

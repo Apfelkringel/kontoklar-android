@@ -44,6 +44,7 @@ class LargeLocalDataTest {
     @Test fun threeYearsOfBookingsAreReadBackUnchanged() {
         val bookings = bookings(3_000)
         LocalData(context).saveBankTransactions(bookings)
+        LocalStore.of(context, SecureLocalPreferences(context)).close()
 
         assertEquals(bookings, LocalData(context).bankTransactions())
     }

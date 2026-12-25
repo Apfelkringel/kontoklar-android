@@ -2,6 +2,7 @@ package de.kontoklar.app
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,6 +27,12 @@ class LocalDataBehaviourTest {
 
     @Before @After fun clear() { store.clearAllLocalData() }
 
+    /** What the next start reads from the disk. */
+    private fun restarted(): LocalData {
+        LocalStore.of(context, SecureLocalPreferences(context)).close()
+        return LocalData(context)
+    }
+
     @Test fun anyListReadsBackLikeOneJsonArray() {
         val random = Random(20_261_225)
         var next = 0
@@ -35,7 +42,7 @@ class LocalDataBehaviourTest {
             store.saveBankTransactions(bookings)
             bookings = throughOneJsonArray(bookings)
             assertEquals("step $step", bookings, store.bankTransactions())
-            assertEquals("step $step", bookings, LocalData(context).bankTransactions())
+            assertEquals("step $step", bookings, restarted().bankTransactions())
         }
     }
 
@@ -44,6 +51,7 @@ class LocalDataBehaviourTest {
         store.saveInvoices(listOf(Invoice(id = "a", customer = text, description = "\ud83d", amountCents = Long.MAX_VALUE, customerId = "", projectId = " ", date = "", serviceDate = "", dueDate = "")))
         store.saveBankSecurities(listOf(BankSecurityPosition("p", "a", "c", "", "", "", 2.0, "", "", null, "", Long.MIN_VALUE, "", null, "")))
 
+        val store = restarted()
         val invoice = store.invoices().single()
         assertEquals(text, invoice.customer)
         assertEquals("Half an emoji cannot be stored.", "?", invoice.description)
@@ -119,8 +127,8 @@ class LocalDataBehaviourTest {
         store.saveBankTransactions(bookings)
         store.updateBankTransactionClassification(bookings.last().id, "Privat")
 
-        assertEquals(note, LocalData(context).expenses().last().note)
-        assertEquals(throughOneJsonArray(bookings.dropLast(1) + bookings.last().copy(userClassification = "Privat")), LocalData(context).bankTransactions())
+        assertEquals(note, restarted().expenses().last().note)
+        assertEquals(throughOneJsonArray(bookings.dropLast(1) + bookings.last().copy(userClassification = "Privat")), restarted().bankTransactions())
     }
 
     @Test fun deletingEverythingLeavesAWorkingStore() {
@@ -138,7 +146,26 @@ class LocalDataBehaviourTest {
         assertEquals("RE-${LocalDate.now().year}-0001", store.nextInvoiceNumber())
 
         store.saveProducts(listOf(Product(id = "2", name = "Tag", unitPriceCents = 70_000)))
-        assertEquals(listOf("2"), LocalData(context).products().map(Product::id))
+        assertEquals(listOf("2"), restarted().products().map(Product::id))
+    }
+
+    @Test fun deletingEverythingThatFailsDeletesNothing() {
+        val refusing = object : ContextWrapper(context) {
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val preferences = context.getSharedPreferences(name, mode)
+                return object : SharedPreferences by preferences {
+                    override fun edit() = object : SharedPreferences.Editor by preferences.edit() {
+                        override fun clear() = this
+                        override fun commit() = false
+                    }
+                }
+            }
+        }
+        val products = listOf(Product(id = "1", name = "Stunde", unitPriceCents = 9_000))
+        store.saveProducts(products)
+
+        assertEquals(false, LocalData(refusing).clearAllLocalData())
+        assertEquals(products, restarted().products())
     }
 
     @Test fun androidNeverBacksTheDataUp() =

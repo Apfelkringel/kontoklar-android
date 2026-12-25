@@ -228,10 +228,7 @@ class LocalData(context: Context) {
     }
 
     // The preferences go first: old lists left there would otherwise come back into the empty database.
-    fun clearAllLocalData(): Boolean = synchronized(store) {
-        val cleared = prefs.clear()
-        store.clear() && cleared
-    }
+    fun clearAllLocalData(): Boolean = synchronized(store) { prefs.clear() && store.clear() }
 
     fun backupDriveFolder(): String? = prefs.getString("backup_drive_folder")
 

@@ -5,12 +5,15 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.content.Intent
 import androidx.core.content.FileProvider
-import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.SequenceInputStream
+import java.security.GeneralSecurityException
+import java.util.Collections
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
@@ -30,18 +33,38 @@ internal object ReceiptFileCodec {
         output.write(cipher.doFinal())
     }
 
-    fun decrypt(input: InputStream, output: OutputStream, key: SecretKey) {
-        val buffered = BufferedInputStream(input)
+    fun decrypt(input: InputStream, output: OutputStream, key: SecretKey) =
+        decrypted(input, key).use { copyLimited(it) { buffer, count -> output.write(buffer, 0, count) } }
+
+    /**
+     * The whole receipt, verified before the first byte is handed out. CipherInputStream passes on 512 bytes
+     * at a time, and the key store copies everything it already holds with each of them.
+     */
+    fun decrypted(input: InputStream, key: SecretKey): InputStream {
         val iv = ByteArray(RECEIPT_IV_BYTES)
         var offset = 0
         while (offset < iv.size) {
-            val read = buffered.read(iv, offset, iv.size - offset)
+            val read = input.read(iv, offset, iv.size - offset)
             require(read > 0) { "Der verschlüsselte Beleg ist unvollständig." }
             offset += read
         }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(RECEIPT_GCM_TAG_BITS, iv))
-        CipherInputStream(buffered, cipher).use { decrypted -> copyLimited(decrypted) { buffer, count -> output.write(buffer, 0, count) } }
+        val pieces = mutableListOf<ByteArray>()
+        val buffer = ByteArray(32 * 1024)
+        try {
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                cipher.update(buffer, 0, read)?.let(pieces::add)
+            }
+            pieces += cipher.doFinal()
+        } catch (error: Throwable) {
+            // The key store keeps a place for every unfinished file and has only a few.
+            runCatching { cipher.doFinal() }
+            throw if (error is GeneralSecurityException) IOException("Der verschlüsselte Beleg ist beschädigt.", error) else error
+        }
+        return SequenceInputStream(Collections.enumeration(pieces.map(::ByteArrayInputStream)))
     }
 
     private fun copyLimited(input: InputStream, write: (ByteArray, Int) -> Unit) {
@@ -97,23 +120,7 @@ private fun encryptReceiptInput(context: Context, input: InputStream, extension:
 
 internal fun openReceiptInputStream(context: Context, uri: Uri): InputStream? {
     if (!isEncryptedReceipt(context, uri)) return context.contentResolver.openInputStream(uri)
-    val input = receiptFile(context, uri).inputStream()
-    return try {
-        val buffered = BufferedInputStream(input)
-        val iv = ByteArray(RECEIPT_IV_BYTES)
-        var offset = 0
-        while (offset < iv.size) {
-            val read = buffered.read(iv, offset, iv.size - offset)
-            require(read > 0) { "Der verschlüsselte Beleg ist unvollständig." }
-            offset += read
-        }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, LocalDataEncryptionKey.key(), GCMParameterSpec(RECEIPT_GCM_TAG_BITS, iv))
-        CipherInputStream(buffered, cipher)
-    } catch (error: Throwable) {
-        input.close()
-        throw error
-    }
+    return receiptFile(context, uri).inputStream().use { ReceiptFileCodec.decrypted(it, LocalDataEncryptionKey.key()) }
 }
 
 internal fun decryptedReceiptForViewing(context: Context, source: Uri): Uri {

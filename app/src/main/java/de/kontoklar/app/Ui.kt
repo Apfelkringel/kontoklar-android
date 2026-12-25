@@ -7,6 +7,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -109,3 +112,12 @@ internal fun DateField(isoDate: String, onChange: (String) -> Unit, label: Strin
 }
 
 internal val MoneyKeyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+
+/** Entries of a DropdownMenu. The menu measures all its content before it opens, so a long list gets a fixed size and builds only the visible part. */
+@Composable
+internal fun <T> MenuEntries(entries: List<T>, entry: @Composable (T) -> Unit) {
+    if (entries.size <= 20) return entries.forEach { entry(it) }
+    // Leaves the menu's margin of 48 dp and padding of 8 dp at both ends. 20 entries of 48 dp always fill the rest.
+    val height = (LocalConfiguration.current.screenHeightDp - 112).coerceIn(48, 20 * 48)
+    LazyColumn(Modifier.size(280.dp, height.dp)) { items(entries) { entry(it) } }
+}

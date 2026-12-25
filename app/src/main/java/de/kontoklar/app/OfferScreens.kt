@@ -133,7 +133,7 @@ fun OfferEditorDialog(
                         trailingIcon = { IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.ArrowDropDown, "Kunden auswählen") } }
                     )
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        customers.filter { customerName -> customerName.name.contains(customer, true) || customer.isBlank() }.forEach { saved ->
+                        MenuEntries(customers.filter { customerName -> customerName.name.contains(customer, true) || customer.isBlank() }) { saved ->
                             DropdownMenuItem(text = { Text(saved.name) }, onClick = { customer = saved.name; selectedCustomer = saved; menuExpanded = false })
                         }
                     }
@@ -143,7 +143,7 @@ fun OfferEditorDialog(
                         Icon(Icons.Default.Inventory2, null); Spacer(Modifier.width(8.dp)); Text("Aus Produktkatalog übernehmen")
                     }
                     DropdownMenu(expanded = productMenuExpanded, onDismissRequest = { productMenuExpanded = false }) {
-                        products.forEach { product ->
+                        MenuEntries(products) { product ->
                             DropdownMenuItem(
                                 text = { Column { Text(product.name); Text(formatEuro(product.unitPriceCents), color = Muted, fontSize = 12.sp) } },
                                 onClick = {

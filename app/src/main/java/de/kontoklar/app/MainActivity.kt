@@ -1555,8 +1555,7 @@ private fun ActionDialog(
                                 Icon(Icons.Default.Folder, null); Spacer(Modifier.width(8.dp)); Text(projects.firstOrNull { it.id == selectedProjectId }?.name ?: "Kein Projekt", modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
                             }
                             DropdownMenu(expanded = projectMenuExpanded, onDismissRequest = { projectMenuExpanded = false }) {
-                                DropdownMenuItem(text = { Text("Kein Projekt") }, onClick = { selectedProjectId = null; projectMenuExpanded = false })
-                                projects.filter { it.active }.forEach { project -> DropdownMenuItem(text = { Text(project.name) }, onClick = { selectedProjectId = project.id; projectMenuExpanded = false }) }
+                                MenuEntries(listOf<Project?>(null) + projects.filter { it.active }) { project -> DropdownMenuItem(text = { Text(project?.name ?: "Kein Projekt") }, onClick = { selectedProjectId = project?.id; projectMenuExpanded = false }) }
                             }
                         }
                     }
@@ -1576,17 +1575,16 @@ private fun ActionDialog(
                             }
                         )
                         DropdownMenu(expanded = customerMenuExpanded, onDismissRequest = { customerMenuExpanded = false }) {
-                            customers.filter { customerQuery -> customerQuery.name.contains(customer, ignoreCase = true) || customer.isBlank() }
-                                .forEach { savedCustomer ->
-                                    DropdownMenuItem(
-                                        text = { Column { Text(savedCustomer.name); Text(listOf(savedCustomer.email, savedCustomer.city).filter(String::isNotBlank).joinToString(" · "), color = Muted, fontSize = 12.sp) } },
-                                        onClick = {
-                                            customer = savedCustomer.name
-                                            selectedCustomer = savedCustomer
-                                            customerMenuExpanded = false
-                                        }
-                                    )
-                                }
+                            MenuEntries(customers.filter { customerQuery -> customerQuery.name.contains(customer, ignoreCase = true) || customer.isBlank() }) { savedCustomer ->
+                                DropdownMenuItem(
+                                    text = { Column { Text(savedCustomer.name); Text(listOf(savedCustomer.email, savedCustomer.city).filter(String::isNotBlank).joinToString(" · "), color = Muted, fontSize = 12.sp) } },
+                                    onClick = {
+                                        customer = savedCustomer.name
+                                        selectedCustomer = savedCustomer
+                                        customerMenuExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                     selectedCustomer?.let { saved ->
@@ -1597,7 +1595,7 @@ private fun ActionDialog(
                             Icon(Icons.Default.Inventory2, null); Spacer(Modifier.width(8.dp)); Text("Aus Produktkatalog übernehmen")
                         }
                         DropdownMenu(expanded = productMenuExpanded, onDismissRequest = { productMenuExpanded = false }) {
-                            products.forEach { product ->
+                            MenuEntries(products) { product ->
                                 DropdownMenuItem(
                                     text = { Column { Text(product.name); Text(formatEuro(product.unitPriceCents), color = Muted, fontSize = 12.sp) } },
                                     onClick = {
@@ -1639,8 +1637,7 @@ private fun ActionDialog(
                                 Icon(Icons.Default.Folder, null); Spacer(Modifier.width(8.dp)); Text(projects.firstOrNull { it.id == selectedProjectId }?.name ?: "Kein Projekt", modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
                             }
                             DropdownMenu(expanded = projectMenuExpanded, onDismissRequest = { projectMenuExpanded = false }) {
-                                DropdownMenuItem(text = { Text("Kein Projekt") }, onClick = { selectedProjectId = null; projectMenuExpanded = false })
-                                projects.filter { it.active }.forEach { project -> DropdownMenuItem(text = { Text(project.name) }, onClick = { selectedProjectId = project.id; projectMenuExpanded = false }) }
+                                MenuEntries(listOf<Project?>(null) + projects.filter { it.active }) { project -> DropdownMenuItem(text = { Text(project?.name ?: "Kein Projekt") }, onClick = { selectedProjectId = project?.id; projectMenuExpanded = false }) }
                             }
                         }
                     }

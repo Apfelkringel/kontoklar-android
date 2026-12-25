@@ -114,7 +114,7 @@ private fun RecurringInvoiceEditorDialog(
                             Text(selected?.let { "${it.customer} · ${it.number.ifBlank { formatEuro(it.amountCents) }}" } ?: "Rechnung auswählen", modifier = Modifier.weight(1f))
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            invoices.filter { it.amountCents > 0 && it.customer.isNotBlank() }.forEach { invoice ->
+                            MenuEntries(invoices.filter { it.amountCents > 0 && it.customer.isNotBlank() }) { invoice ->
                                 DropdownMenuItem(text = { Text("${invoice.customer} · ${formatEuro(invoice.amountCents)}") }, onClick = { invoiceId = invoice.id; menuExpanded = false })
                             }
                         }

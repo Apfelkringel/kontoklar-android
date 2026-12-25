@@ -72,6 +72,7 @@ fun restoreBackup(context: Context, source: Uri, store: LocalData, password: Cha
         check(mkdirs()) { "Temporärer Sicherungsspeicher ist nicht verfügbar." }
     }
     val restoredReceiptFiles = mutableListOf<File>()
+    var sourceInput: PushbackInputStream? = null
     var committed = false
     try {
         var snapshot: JSONObject? = null
@@ -80,13 +81,18 @@ fun restoreBackup(context: Context, source: Uri, store: LocalData, password: Cha
         val input = context.contentResolver.openInputStream(source)
             ?: error("Die Sicherungsdatei kann nicht gelesen werden.")
         val buffered = PushbackInputStream(BufferedInputStream(input), 8)
+        sourceInput = buffered
         val prefix = ByteArray(8)
         val prefixLength = buffered.read(prefix)
         require(prefixLength == 8) { "Die Sicherungsdatei ist zu kurz." }
         buffered.unread(prefix)
         val encrypted = backupHasEncryptionHeader(prefix)
         if (encrypted) require(password.size >= 12) { "Bitte gib das Passwort der verschlüsselten Sicherung ein (mindestens 12 Zeichen)." }
-        val backupInput = if (encrypted) decryptedBackupInput(buffered, password) else buffered
+        val backupInput = if (encrypted) {
+            decryptedBackupInput(buffered, password, restoreDirectory, MAX_BACKUP_BYTES + 16L * 1024 * 1024)
+        } else {
+            buffered
+        }
         ZipInputStream(backupInput).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
@@ -136,6 +142,7 @@ fun restoreBackup(context: Context, source: Uri, store: LocalData, password: Cha
         store.restoreSnapshot(data)
         committed = true
     } finally {
+        runCatching { sourceInput?.close() }
         if (!committed) restoredReceiptFiles.forEach(File::delete)
         restoreDirectory.deleteRecursively()
     }

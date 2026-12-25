@@ -3,7 +3,6 @@ package de.kontoklar.app
 import android.content.Context
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.security.MessageDigest
@@ -21,9 +20,12 @@ fun parseBankStatementPdf(input: InputStream, context: Context): ParsedBankState
     val text = PDDocument.load(
         LimitedPdfInputStream(input, MAX_STATEMENT_PDF_BYTES),
         MemoryUsageSetting.setupTempFileOnly()
-    ).use { document -> PDFTextStripper().getText(document) }
+    ).use(::extractBankStatementPdfText)
     return parseBankStatementText(text)
 }
+
+internal fun extractBankStatementPdfText(document: PDDocument): String =
+    FastPdfTextStripper().getText(document)
 
 /**
  * Picks the bank-specific parser for text extracted from a statement PDF.

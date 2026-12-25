@@ -3,13 +3,18 @@ package de.kontoklar.app
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.util.Base64
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+/** The stored value does not match its authentication tag, so its content is lost for this app. */
+internal class DamagedLocalDataException(val storedValue: String, cause: Throwable) : IllegalStateException("Lokale Daten konnten nicht entschlüsselt werden.", cause)
 
 internal class SecureLocalPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("kontoklar_data_v1", Context.MODE_PRIVATE)
@@ -22,7 +27,10 @@ internal class SecureLocalPreferences(context: Context) {
         val value = preferences.getString(key, null) ?: return defaultValue
         return if (value.startsWith(ENCRYPTED_PREFIX)) {
             runCatching { AesGcmValueCodec.decrypt(value.removePrefix(ENCRYPTED_PREFIX), LocalDataEncryptionKey.key()) }
-                .getOrElse { throw IllegalStateException("Lokale Daten konnten nicht entschlüsselt werden.", it) }
+                .getOrElse {
+                    throw if (it is AEADBadTagException) DamagedLocalDataException(value, it)
+                    else IllegalStateException("Lokale Daten konnten nicht entschlüsselt werden.", it)
+                }
         } else value
     }
 
@@ -40,6 +48,18 @@ internal class SecureLocalPreferences(context: Context) {
         return editor.commit()
     }
 
+    /** Keeps the unreadable value under a name of its own, so that the next save cannot replace it. */
+    fun setAsideDamaged(key: String, storedValue: String) = synchronized(LocalDataEncryptionKey) {
+        if (preferences.getString(key, null) != storedValue) return@synchronized
+        val copies = preferences.all.keys.count { it.startsWith("$DAMAGED_PREFIX$key:") }
+        check(preferences.edit().putString("$DAMAGED_PREFIX$key:$copies", storedValue).remove(key).commit()) {
+            "Beschädigte lokale Daten konnten nicht gesichert werden."
+        }
+    }
+
+    fun damagedKeys(): List<String> = preferences.all.keys.filter { it.startsWith(DAMAGED_PREFIX) }.sorted()
+        .map { it.removePrefix(DAMAGED_PREFIX).substringBeforeLast(':') }
+
     fun clear(): Boolean = preferences.edit().clear().commit()
 
     private fun migratePlaintext() {
@@ -53,6 +73,7 @@ internal class SecureLocalPreferences(context: Context) {
 
     private companion object {
         const val ENCRYPTED_PREFIX = "KKENC1:"
+        const val DAMAGED_PREFIX = "damaged:"
     }
 }
 
@@ -78,11 +99,13 @@ internal object AesGcmValueCodec {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_LENGTH_BYTES = 12
     private const val TAG_LENGTH_BITS = 128
+    /** Up to Android 9 the key store loses data when one call carries more than 128 KB. */
+    private const val STEP_BYTES = 32 * 1024
 
     fun encrypt(plainText: String, key: SecretKey): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
-        val encrypted = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
+        val encrypted = cipher.doFinalInSteps(plainText.toByteArray(StandardCharsets.UTF_8), 0)
         return Base64.getEncoder().encodeToString(cipher.iv + encrypted)
     }
 
@@ -92,6 +115,15 @@ internal object AesGcmValueCodec {
         val iv = payload.copyOfRange(0, IV_LENGTH_BYTES)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_LENGTH_BITS, iv))
-        return String(cipher.doFinal(payload, IV_LENGTH_BYTES, payload.size - IV_LENGTH_BYTES), StandardCharsets.UTF_8)
+        return String(cipher.doFinalInSteps(payload, IV_LENGTH_BYTES), StandardCharsets.UTF_8)
+    }
+
+    private fun Cipher.doFinalInSteps(input: ByteArray, start: Int): ByteArray {
+        val output = ByteArrayOutputStream(input.size - start + TAG_LENGTH_BITS / 8)
+        for (offset in start until input.size step STEP_BYTES) {
+            update(input, offset, minOf(STEP_BYTES, input.size - offset))?.let { output.write(it) }
+        }
+        output.write(doFinal())
+        return output.toByteArray()
     }
 }

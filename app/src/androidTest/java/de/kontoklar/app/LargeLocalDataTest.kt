@@ -2,17 +2,23 @@ package de.kontoklar.app
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
 import android.os.Build
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.LocalDate
 import java.util.Base64
 import javax.crypto.Cipher
 
@@ -67,6 +73,69 @@ class LargeLocalDataTest {
         val store = LocalData(context)
         assertEquals(emptyList<BankTransaction>(), store.bankTransactions())
         assertEquals(listOf(invoice), store.invoices())
+    }
+
+    @Test fun damagedListIsKeptAndReportedUntilConfirmed() {
+        val damaged = storeDamagedBookings()
+
+        val newBookings = bookings(2)
+        LocalData(context).apply { bankTransactions(); saveBankTransactions(newBookings) }
+
+        val store = LocalData(context)
+        assertEquals(newBookings, store.bankTransactions())
+        assertTrue(preferences.all.values.contains(damaged))
+        assertEquals(listOf("Bankbuchungen"), store.unconfirmedDamagedLists())
+        store.confirmDamagedLists()
+        assertEquals(emptyList<String>(), LocalData(context).unconfirmedDamagedLists())
+        assertTrue(preferences.all.values.contains(damaged))
+        storeDamagedBookings()
+        assertEquals(emptyList<BankTransaction>(), store.bankTransactions())
+        assertEquals(listOf("Bankbuchungen"), store.unconfirmedDamagedLists())
+        assertEquals(2, preferences.all.keys.count { it.startsWith("damaged:") })
+    }
+
+    @Test fun otherKeyStoreErrorsAreNotTakenForDamage() {
+        check(preferences.edit().putString("bank_transactions", "KKENC1:AAAA").commit())
+
+        assertThrows(IllegalStateException::class.java) { LocalData(context).bankTransactions() }
+        assertEquals("KKENC1:AAAA", preferences.getString("bank_transactions", null))
+    }
+
+    @Test fun backupMadeAfterTheDamageCanBeRestored() {
+        LocalData(context).apply {
+            saveInvoices(listOf(invoice))
+            saveExpenses(listOf(Expense(id = "expense-1", merchant = "Papierladen", category = "Büro", amountCents = 5_000)))
+            saveBankTransactions(listOf(bookings(1).single().copy(id = "in", amountCents = 2_000), bookings(1).single().copy(id = "out", amountCents = -5_000)))
+            recordInvoicePayment("invoice-1", 2_000, LocalDate.parse("2026-12-01"), "Kontoauszug", "in")
+            recordExpensePayment("expense-1", 5_000, LocalDate.parse("2026-12-01"), "Kontoauszug", "out")
+        }
+        storeDamagedBookings()
+
+        val store = LocalData(context)
+        store.restoreSnapshot(JSONObject(store.exportSnapshot().toString()))
+
+        assertEquals(listOf(2_000L to "Manuell"), store.invoicePayments().map { it.amountCents to it.source })
+        assertEquals(listOf(5_000L to "Manuell"), store.expensePayments().map { it.amountCents to it.source })
+    }
+
+    @Test fun receiptsOfOlderVersionsMoveOnlyAfterTheExpenseIsSaved() {
+        val original = File(targetContext.filesDir, "receipts/old-receipt.jpg").also(receipts::add)
+        original.parentFile!!.mkdirs()
+        original.writeText("Beleg")
+        val oldUri = FileProvider.getUriForFile(targetContext, "${targetContext.packageName}.files", original).toString()
+        val store = LocalData(context)
+        store.saveExpenses(listOf(Expense(id = "expense-1", merchant = "Papierladen", category = "Büro", amountCents = 5_000, receiptUri = oldUri)))
+
+        val moved = encryptLegacyReceipts(targetContext, listOf(oldUri, "content://elsewhere/1"))
+        receipts += moved.values.map { File(targetContext.filesDir, "receipts/${Uri.parse(it).lastPathSegment}") }
+
+        assertEquals(setOf(oldUri), moved.keys)
+        assertTrue(original.exists())
+        assertEquals(moved[oldUri], store.replaceReceiptUris(moved).single().receiptUri)
+        assertEquals(moved[oldUri], LocalData(context).expenses().single().receiptUri)
+        deleteLegacyInternalReceipt(targetContext, Uri.parse(oldUri))
+        assertFalse(original.exists())
+        assertEquals("Beleg", openReceiptInputStream(targetContext, Uri.parse(moved[oldUri]))!!.use { it.readBytes().decodeToString() })
     }
 
     @Test fun receiptsAreEncryptedAndReadBackUnchanged() {

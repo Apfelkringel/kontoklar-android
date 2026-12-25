@@ -6,14 +6,11 @@ import android.provider.OpenableColumns
 import android.content.Intent
 import androidx.core.content.FileProvider
 import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.CipherInputStream
-import javax.crypto.CipherOutputStream
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
@@ -23,12 +20,14 @@ private const val MAX_STORED_RECEIPT_BYTES = 60L * 1024 * 1024
 
 internal object ReceiptFileCodec {
     fun encrypt(input: InputStream, output: OutputStream, key: SecretKey) {
-        val iv = ByteArray(RECEIPT_IV_BYTES).also(SecureRandom()::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(RECEIPT_GCM_TAG_BITS, iv))
-        val buffered = BufferedOutputStream(output)
-        buffered.write(iv)
-        CipherOutputStream(buffered, cipher).use { encrypted -> copyLimited(input, encrypted) }
+        // The key store refuses an IV chosen by the app.
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        check(cipher.iv.size == RECEIPT_IV_BYTES) { "Der Beleg konnte nicht verschlüsselt werden." }
+        output.write(cipher.iv)
+        // CipherOutputStream hides a failing last step.
+        copyLimited(input) { buffer, count -> cipher.update(buffer, 0, count)?.let { output.write(it) } }
+        output.write(cipher.doFinal())
     }
 
     fun decrypt(input: InputStream, output: OutputStream, key: SecretKey) {
@@ -42,10 +41,10 @@ internal object ReceiptFileCodec {
         }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(RECEIPT_GCM_TAG_BITS, iv))
-        CipherInputStream(buffered, cipher).use { decrypted -> copyLimited(decrypted, output) }
+        CipherInputStream(buffered, cipher).use { decrypted -> copyLimited(decrypted) { buffer, count -> output.write(buffer, 0, count) } }
     }
 
-    private fun copyLimited(input: InputStream, output: OutputStream) {
+    private fun copyLimited(input: InputStream, write: (ByteArray, Int) -> Unit) {
         val buffer = ByteArray(32 * 1024)
         var total = 0L
         while (true) {
@@ -53,7 +52,7 @@ internal object ReceiptFileCodec {
             if (read < 0) break
             total += read
             require(total <= MAX_STORED_RECEIPT_BYTES) { "Ein Beleg darf höchstens 60 MB groß sein." }
-            output.write(buffer, 0, read)
+            write(buffer, read)
         }
     }
 }
@@ -133,11 +132,17 @@ internal fun decryptedReceiptForViewing(context: Context, source: Uri): Uri {
     }
 }
 
-internal fun migrateLegacyReceipt(context: Context, source: Uri): Uri {
-    if (isEncryptedReceipt(context, source)) return source
-    if (source.authority != "${context.packageName}.files" || source.pathSegments.firstOrNull() != "receipt_images") return source
-    return encryptReceipt(context, source)
-}
+/** Encrypted copies of receipts that older versions stored in the clear. The originals stay until the expenses point to the copies. */
+internal fun encryptLegacyReceipts(context: Context, receiptUris: List<String>): Map<String, String> =
+    receiptUris.distinct().mapNotNull { rawUri ->
+        val source = Uri.parse(rawUri)
+        if (isEncryptedReceipt(context, source) || source.authority != "${context.packageName}.files" ||
+            source.pathSegments.firstOrNull() != "receipt_images") return@mapNotNull null
+        runCatching {
+            val input = openReceiptInputStream(context, source) ?: error("Der Beleg kann nicht gelesen werden.")
+            rawUri to encryptReceiptInput(context, input, receiptExtension(context, source)).toString()
+        }.getOrNull()
+    }.toMap()
 
 internal fun cleanupReceiptWorkingCopies(context: Context) {
     listOf("receipt-capture", "receipt-previews").forEach { name ->
@@ -157,7 +162,7 @@ private fun receiptFile(context: Context, uri: Uri): File {
     return file
 }
 
-private fun deleteLegacyInternalReceipt(context: Context, uri: Uri) {
+internal fun deleteLegacyInternalReceipt(context: Context, uri: Uri) {
     if (uri.authority != "${context.packageName}.files") return
     val path = uri.pathSegments
     val base = when (path.firstOrNull()) {

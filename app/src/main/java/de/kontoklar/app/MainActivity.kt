@@ -176,17 +176,11 @@ private fun KontoKlarApp() {
         withContext(Dispatchers.IO) { store.migrateMatchedExpensePayments() }
         expensePayments = store.expensePayments()
         withContext(Dispatchers.IO) { cleanupReceiptWorkingCopies(context) }
-        val priorExpenses = expenses
-        val migrated = withContext(Dispatchers.IO) {
-            priorExpenses.map { expense ->
-                val rawUri = expense.receiptUri ?: return@map expense
-                runCatching { migrateLegacyReceipt(context, Uri.parse(rawUri)) }
-                    .getOrNull()?.toString()?.takeIf { it != rawUri }?.let { expense.copy(receiptUri = it) } ?: expense
-            }
-        }
-        if (migrated != priorExpenses) {
-            expenses = migrated
-            store.saveExpenses(migrated)
+        val receiptUris = expenses.mapNotNull(Expense::receiptUri)
+        val moved = withContext(Dispatchers.IO) { encryptLegacyReceipts(context, receiptUris) }
+        if (moved.isNotEmpty()) {
+            expenses = store.replaceReceiptUris(moved)
+            withContext(Dispatchers.IO) { moved.keys.forEach { deleteLegacyInternalReceipt(context, Uri.parse(it)) } }
         }
     }
     val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { destination ->
@@ -798,6 +792,7 @@ private fun KontoKlarApp() {
             },
             onDelete = { documentsOpen = false; deleteDataConfirmationOpen = true }
         )
+        DamagedListsNotice(store)
         if (deleteDataConfirmationOpen) AlertDialog(
             onDismissRequest = { deleteDataConfirmationOpen = false },
             title = { Text("Alle lokalen Daten löschen?", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) },

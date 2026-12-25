@@ -207,24 +207,40 @@ class LocalData(context: Context) {
     fun saveBackupDriveFolder(value: Uri): Boolean =
         prefs.putString("backup_drive_folder", value.toString())
 
-    fun exportSnapshot(): JSONObject = JSONObject()
-        .put("schemaVersion", 1)
-        .put("businessProfile", businessProfileJson(businessProfile()))
-        .put("invoices", storedArray("invoices"))
-        .put("invoicePayments", storedArray("invoice_payments"))
-        .put("offers", storedArray("offers"))
-        .put("expenses", storedArray("expenses"))
-        .put("bankTransactions", storedArray("bank_transactions"))
-        .put("bankAccounts", storedArray("bank_accounts"))
-        .put("bankSecurities", storedArray("bank_securities"))
-        .put("customers", storedArray("customers"))
-        .put("products", storedArray("products"))
-        .put("taxDeadlines", storedArray("tax_deadlines"))
-        .put("recurringInvoices", storedArray("recurring_invoices"))
-        .put("recurringExpenses", storedArray("recurring_expenses"))
-        .put("expensePayments", storedArray("expense_payments"))
-        .put("projects", storedArray("projects"))
-        .put("timeEntries", storedArray("time_entries"))
+    /** Names of the lists that were damaged and set aside since the user last confirmed the notice. */
+    fun unconfirmedDamagedLists(): List<String> {
+        val damaged = prefs.damagedKeys().ifEmpty { return emptyList() }
+        val confirmed = prefs.getString("confirmed_damaged_lists")?.toIntOrNull() ?: 0
+        return if (damaged.size > confirmed) damaged.map { LIST_NAMES[it] ?: it }.distinct() else emptyList()
+    }
+
+    fun confirmDamagedLists() {
+        prefs.putString("confirmed_damaged_lists", prefs.damagedKeys().size.toString(), commit = true)
+    }
+
+    fun exportSnapshot(): JSONObject {
+        val invoices = storedArray("invoices")
+        val expenses = storedArray("expenses")
+        val bookings = storedArray("bank_transactions")
+        return JSONObject()
+            .put("schemaVersion", 1)
+            .put("businessProfile", businessProfileJson(businessProfile()))
+            .put("invoices", invoices)
+            .put("invoicePayments", restorablePayments(storedArray("invoice_payments"), invoices, "invoiceId", bookings, "matchedInvoiceId"))
+            .put("offers", storedArray("offers"))
+            .put("expenses", expenses)
+            .put("bankTransactions", bookings)
+            .put("bankAccounts", storedArray("bank_accounts"))
+            .put("bankSecurities", storedArray("bank_securities"))
+            .put("customers", storedArray("customers"))
+            .put("products", storedArray("products"))
+            .put("taxDeadlines", storedArray("tax_deadlines"))
+            .put("recurringInvoices", storedArray("recurring_invoices"))
+            .put("recurringExpenses", storedArray("recurring_expenses"))
+            .put("expensePayments", restorablePayments(storedArray("expense_payments"), expenses, "expenseId", bookings, "matchedExpenseId"))
+            .put("projects", storedArray("projects"))
+            .put("timeEntries", storedArray("time_entries"))
+    }
 
     fun restoreSnapshot(snapshot: JSONObject) {
         require(snapshot.optInt("schemaVersion") == 1) { "Diese Sicherungsversion wird nicht unterstützt." }
@@ -338,7 +354,28 @@ class LocalData(context: Context) {
         ))) { "Die wiederhergestellten Daten konnten nicht dauerhaft gespeichert werden." }
     }
 
-    private fun storedArray(key: String): JSONArray = prefs.getString(key, null)?.let(::JSONArray) ?: JSONArray()
+    private fun storedArray(key: String): JSONArray = try {
+        prefs.getString(key, null)?.let(::JSONArray) ?: JSONArray()
+    } catch (damaged: DamagedLocalDataException) {
+        prefs.setAsideDamaged(key, damaged.storedValue)
+        storedArray(key)
+    }
+
+    /**
+     * Restoring refuses payments whose invoice, expense or booking is missing, which happens after a list was damaged.
+     * Without its booking a payment is saved as a manual one, without its invoice or expense it is left out.
+     */
+    private fun restorablePayments(payments: JSONArray, owners: JSONArray, ownerKey: String, bookings: JSONArray, matchKey: String): JSONArray {
+        val ownerIds = owners.objects().mapTo(hashSetOf()) { it.optString("id") }
+        val matches = bookings.objects().associate { it.optString("id") to it.optString(matchKey) }
+        return JSONArray(payments.objects().filter { it.optString(ownerKey) in ownerIds }.onEach { payment ->
+            if (!payment.isNull("bankTransactionId") && matches[payment.optString("bankTransactionId")] != payment.optString(ownerKey)) {
+                payment.put("source", "Manuell").put("bankTransactionId", JSONObject.NULL)
+            }
+        })
+    }
+
+    private fun JSONArray.objects(): List<JSONObject> = (0 until length()).filterNot(::isNull).map(::getJSONObject)
 
     /** Versions up to 0.85.0 stored payments as `null`. Those entries carry no data and are skipped. */
     private fun <T> decodeArray(array: JSONArray, decode: (JSONObject) -> T): List<T> =
@@ -766,6 +803,15 @@ class LocalData(context: Context) {
 
     fun nextOfferNumber(): String = nextOfferNumber(LocalDate.now().year, offers().map { it.number })
 
+    /** Points expenses to moved receipt files. The change is on disk when this returns, so the old files can go. */
+    fun replaceReceiptUris(moved: Map<String, String>): List<Expense> {
+        val updated = expenses().map { expense -> moved[expense.receiptUri]?.let { expense.copy(receiptUri = it) } ?: expense }
+        check(prefs.putStrings(mapOf("expenses" to JSONArray(updated.map(::expenseToJson)).toString()))) {
+            "Die Ausgaben konnten nicht gespeichert werden."
+        }
+        return updated
+    }
+
     private fun <T> read(key: String, decode: (JSONObject) -> T): List<T> {
         return decodeArray(storedArray(key), decode)
     }
@@ -774,6 +820,14 @@ class LocalData(context: Context) {
         prefs.putString(key, JSONArray(values).toString())
     }
 }
+
+private val LIST_NAMES = mapOf(
+    "invoices" to "Rechnungen", "invoice_payments" to "Zahlungseingänge", "offers" to "Angebote",
+    "expenses" to "Ausgaben", "expense_payments" to "Auszahlungen", "bank_transactions" to "Bankbuchungen",
+    "bank_accounts" to "Bankkonten", "bank_securities" to "Wertpapiere", "customers" to "Kunden", "products" to "Produkte",
+    "tax_deadlines" to "Steuertermine", "recurring_invoices" to "Wiederkehrende Rechnungen",
+    "recurring_expenses" to "Wiederkehrende Ausgaben", "projects" to "Projekte", "time_entries" to "Arbeitszeiten"
+)
 
 private fun validIsoDate(value: String): Boolean = runCatching { LocalDate.parse(value) }.isSuccess
 

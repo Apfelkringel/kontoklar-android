@@ -209,13 +209,13 @@ class LocalData(context: Context) {
 
     /** Names of the lists that were damaged and set aside since the user last confirmed the notice. */
     fun unconfirmedDamagedLists(): List<String> {
-        val damaged = prefs.damagedKeys().ifEmpty { return emptyList() }
-        val confirmed = prefs.getString("confirmed_damaged_lists")?.toIntOrNull() ?: 0
-        return if (damaged.size > confirmed) damaged.map { LIST_NAMES[it] ?: it }.distinct() else emptyList()
+        val damaged = prefs.damagedCopies().ifEmpty { return emptyList() }
+        val confirmed = prefs.getString("confirmed_damaged_lists").orEmpty().split('\n').toSet()
+        return damaged.filterNot { it in confirmed }.map { it.substringBeforeLast(':') }.map { LIST_NAMES[it] ?: it }.distinct()
     }
 
     fun confirmDamagedLists() {
-        prefs.putString("confirmed_damaged_lists", prefs.damagedKeys().size.toString(), commit = true)
+        prefs.putString("confirmed_damaged_lists", prefs.damagedCopies().joinToString("\n"), commit = true)
     }
 
     fun exportSnapshot(): JSONObject {

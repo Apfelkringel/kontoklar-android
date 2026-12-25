@@ -20,7 +20,8 @@ internal fun DamagedListsNotice(store: LocalData) {
             Text(
                 "Nicht mehr lesbar: ${lists.joinToString()}. Das konnte auf Android 8 und 9 beim Speichern großer Listen passieren und ist jetzt behoben.\n\n" +
                     "Die App zeigt diese Listen leer an. Die beschädigten Daten bleiben auf dem Gerät und werden nicht überschrieben.\n\n" +
-                    "Hast du eine ältere Sicherung, stelle sie wieder her. Sonst lies deine Kontoauszüge neu ein."
+                    "Hast du eine ältere Sicherung, stelle sie wieder her." +
+                    if ("Bankbuchungen" in lists) " Sonst lies deine Kontoauszüge neu ein." else ""
             )
         },
         confirmButton = { TextButton(onClick = { store.confirmDamagedLists(); lists = emptyList() }) { Text("Verstanden") } }

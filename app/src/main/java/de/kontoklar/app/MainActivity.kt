@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
@@ -180,6 +181,9 @@ private fun KontoKlarApp() {
         val moved = withContext(Dispatchers.IO) { encryptLegacyReceipts(context, receiptUris) }
         if (moved.isNotEmpty()) {
             expenses = store.replaceReceiptUris(moved)
+            selectedExpense = selectedExpense?.let { open -> expenses.find { it.id == open.id } }
+            // An open editor still reads the original.
+            snapshotFlow { expenseToEdit }.first { it == null }
             withContext(Dispatchers.IO) { moved.keys.forEach { deleteLegacyInternalReceipt(context, Uri.parse(it)) } }
         }
     }

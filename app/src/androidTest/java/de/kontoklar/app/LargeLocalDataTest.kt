@@ -52,7 +52,7 @@ class LargeLocalDataTest {
     }
 
     @Test fun valuesAroundTheKeyStoreLimitAreReadBackUnchanged() {
-        listOf(0, 1, 32_768, 65_536, 131_000, 131_056, 131_072, 131_073, 131_100, 200_000, 3_000_000).forEach { size ->
+        listOf(0, 1, 32_768, 65_536, 131_000, 131_056, 131_072, 131_073, 131_100, 200_000, 8_000_000).forEach { size ->
             val value = text(size)
             assertTrue("$size bytes", value == AesGcmValueCodec.decrypt(AesGcmValueCodec.encrypt(value, key()), key()))
         }
@@ -88,10 +88,14 @@ class LargeLocalDataTest {
         store.confirmDamagedLists()
         assertEquals(emptyList<String>(), LocalData(context).unconfirmedDamagedLists())
         assertTrue(preferences.all.values.contains(damaged))
+        storeDamaged("invoices")
+        assertEquals(emptyList<Invoice>(), store.invoices())
+        assertEquals(listOf("Rechnungen"), store.unconfirmedDamagedLists())
+        store.confirmDamagedLists()
         storeDamagedBookings()
         assertEquals(emptyList<BankTransaction>(), store.bankTransactions())
         assertEquals(listOf("Bankbuchungen"), store.unconfirmedDamagedLists())
-        assertEquals(2, preferences.all.keys.count { it.startsWith("damaged:") })
+        assertEquals(3, preferences.all.keys.count { it.startsWith("damaged:") })
     }
 
     @Test fun otherKeyStoreErrorsAreNotTakenForDamage() {
@@ -170,12 +174,14 @@ class LargeLocalDataTest {
         return Base64.getEncoder().encodeToString(cipher.iv + encrypted)
     }
 
+    private fun storeDamagedBookings() = storeDamaged("bank_transactions")
+
     /** Up to Android 9 the old way damages the value by itself, elsewhere one changed byte stands in for it. */
-    private fun storeDamagedBookings(): String {
+    private fun storeDamaged(list: String): String {
         val bytes = Base64.getDecoder().decode(encryptLikeVersion088("[${text(200_000)}]"))
         if (Build.VERSION.SDK_INT >= 29) bytes[bytes.size / 2] = (bytes[bytes.size / 2].toInt() xor 1).toByte()
         val value = "KKENC1:" + Base64.getEncoder().encodeToString(bytes)
-        check(preferences.edit().putString("bank_transactions", value).commit())
+        check(preferences.edit().putString(list, value).commit())
         return value
     }
 }

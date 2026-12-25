@@ -57,8 +57,9 @@ internal class SecureLocalPreferences(context: Context) {
         }
     }
 
-    fun damagedKeys(): List<String> = preferences.all.keys.filter { it.startsWith(DAMAGED_PREFIX) }.sorted()
-        .map { it.removePrefix(DAMAGED_PREFIX).substringBeforeLast(':') }
+    /** One entry `<key>:<copy>` for each value that was set aside. */
+    fun damagedCopies(): List<String> = preferences.all.keys.filter { it.startsWith(DAMAGED_PREFIX) }.sorted()
+        .map { it.removePrefix(DAMAGED_PREFIX) }
 
     fun clear(): Boolean = preferences.edit().clear().commit()
 
@@ -105,8 +106,12 @@ internal object AesGcmValueCodec {
     fun encrypt(plainText: String, key: SecretKey): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
-        val encrypted = cipher.doFinalInSteps(plainText.toByteArray(StandardCharsets.UTF_8), 0)
-        return Base64.getEncoder().encodeToString(cipher.iv + encrypted)
+        val plain = plainText.toByteArray(StandardCharsets.UTF_8)
+        val output = ByteArrayOutputStream(IV_LENGTH_BYTES + plain.size + TAG_LENGTH_BITS / 8)
+        output.write(cipher.iv)
+        cipher.updateInSteps(plain, 0, output)
+        output.write(cipher.doFinal())
+        return Base64.getEncoder().encodeToString(output.toByteArray())
     }
 
     fun decrypt(encoded: String, key: SecretKey): String {
@@ -115,15 +120,16 @@ internal object AesGcmValueCodec {
         val iv = payload.copyOfRange(0, IV_LENGTH_BYTES)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_LENGTH_BITS, iv))
-        return String(cipher.doFinalInSteps(payload, IV_LENGTH_BYTES), StandardCharsets.UTF_8)
+        // The key store hands out the text only after checking the tag, so nothing is collected before that.
+        val early = ByteArrayOutputStream(0)
+        cipher.updateInSteps(payload, IV_LENGTH_BYTES, early)
+        val last = cipher.doFinal()
+        return String(if (early.size() == 0) last else early.toByteArray() + last, StandardCharsets.UTF_8)
     }
 
-    private fun Cipher.doFinalInSteps(input: ByteArray, start: Int): ByteArray {
-        val output = ByteArrayOutputStream(input.size - start + TAG_LENGTH_BITS / 8)
+    private fun Cipher.updateInSteps(input: ByteArray, start: Int, output: ByteArrayOutputStream) {
         for (offset in start until input.size step STEP_BYTES) {
             update(input, offset, minOf(STEP_BYTES, input.size - offset))?.let { output.write(it) }
         }
-        output.write(doFinal())
-        return output.toByteArray()
     }
 }

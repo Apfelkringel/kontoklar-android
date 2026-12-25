@@ -172,10 +172,20 @@ private fun KontoKlarApp() {
     val scope = rememberCoroutineScope()
     val sharedBankStatementUri = (context as? MainActivity)?.sharedBankStatementUri
     LaunchedEffect(store) {
-        withContext(Dispatchers.IO) { store.migrateMatchedInvoicePayments() }
-        invoicePayments = store.invoicePayments()
-        withContext(Dispatchers.IO) { store.migrateMatchedExpensePayments() }
-        expensePayments = store.expensePayments()
+        val loadedInvoices = invoices
+        val loadedInvoicePayments = invoicePayments
+        val loadedExpenses = expenses
+        val loadedExpensePayments = expensePayments
+        val loadedTransactions = bankTransactions
+        val (recoveredInvoices, recoveredExpenses) = withContext(Dispatchers.IO) {
+            val invRecovered = recoverMatchedBankPayments(loadedInvoices, loadedInvoicePayments, loadedTransactions).isNotEmpty() &&
+                store.migrateMatchedInvoicePayments() > 0
+            val expRecovered = recoverMatchedBankExpensePayments(loadedExpenses, loadedExpensePayments, loadedTransactions).isNotEmpty() &&
+                store.migrateMatchedExpensePayments() > 0
+            invRecovered to expRecovered
+        }
+        if (recoveredInvoices) invoicePayments = store.invoicePayments()
+        if (recoveredExpenses) expensePayments = store.expensePayments()
         withContext(Dispatchers.IO) { cleanupReceiptWorkingCopies(context) }
         val receiptUris = expenses.mapNotNull(Expense::receiptUri)
         val moved = withContext(Dispatchers.IO) { encryptLegacyReceipts(context, receiptUris) }

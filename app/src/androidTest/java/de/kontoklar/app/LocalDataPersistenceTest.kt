@@ -1,7 +1,10 @@
 package de.kontoklar.app
 
+import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
@@ -12,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
@@ -133,5 +137,100 @@ class LocalDataPersistenceTest {
         assertEquals(1, state.timeEntries.size)
         assertEquals(1, state.expensePayments.size)
         assertEquals(1, state.recurringExpensePlans.size)
+    }
+
+    @Test fun startupRecoveryPreservesUserEditsMadeAfterLoading() {
+        val invLegacy = Invoice(id = "inv-legacy", number = "RE-2026-0002", customer = "Alt GmbH", description = "Altauftrag", amountCents = 2_000, status = "Bezahlt", paidCents = 2_000)
+        val invOpen = Invoice(id = "inv-open", number = "RE-2026-0003", customer = "Neu GmbH", description = "Neuauftrag", amountCents = 5_000, status = "Versendet", paidCents = 0)
+        val expLegacy = Expense(id = "exp-legacy", merchant = "Hoster Alt", category = "Software", amountCents = 3_000)
+        val expEdited = Expense(id = "exp-edited", merchant = "Büro Mitte", category = "Büro", amountCents = 4_000)
+        val expDeleted = Expense(id = "exp-deleted", merchant = "Reise Alt", category = "Reise", amountCents = 1_500)
+        val expOpen = Expense(id = "exp-open", merchant = "Druckerei", category = "Büro", amountCents = 6_000)
+        store.saveInvoices(listOf(invLegacy, invOpen))
+        store.saveExpenses(listOf(expLegacy, expEdited, expDeleted, expOpen))
+        store.saveBankTransactions(listOf(
+            BankTransaction("tx-inv-legacy", "", "2026-12-01", "Alt GmbH", "", 2_000, "", matchedInvoiceId = invLegacy.id),
+            BankTransaction("tx-exp-legacy", "", "2026-12-01", "Hoster Alt", "", -3_000, "", matchedExpenseId = expLegacy.id),
+            BankTransaction("tx-exp-edited", "", "2026-12-01", "Büro Mitte", "", -4_000, "", matchedExpenseId = expEdited.id),
+            BankTransaction("tx-exp-deleted", "", "2026-12-01", "Reise Alt", "", -1_500, "", matchedExpenseId = expDeleted.id)
+        ))
+
+        val loadedAtStart = AppState(store)
+        assertTrue(recoverMatchedBankPayments(loadedAtStart.invoices, loadedAtStart.invoicePayments, loadedAtStart.bankTransactions).isNotEmpty())
+        assertTrue(recoverMatchedBankExpensePayments(loadedAtStart.expenses, loadedAtStart.expensePayments, loadedAtStart.bankTransactions).isNotEmpty())
+
+        // User edits land after startup loaded its in-memory snapshot.
+        store.recordInvoicePayment(invOpen.id, 1_500, LocalDate.parse("2026-12-10"))
+        store.recordExpensePayment(expEdited.id, 500, LocalDate.parse("2026-12-10"))
+        store.deleteExpense(expDeleted.id)
+        store.recordExpensePayment(expOpen.id, 1_200, LocalDate.parse("2026-12-10"))
+
+        assertEquals(1, store.migrateMatchedInvoicePayments())
+        assertEquals(1, store.migrateMatchedExpensePayments())
+
+        val invoicePayments = store.invoicePayments()
+        assertEquals(2, invoicePayments.size)
+        assertTrue(invoicePayments.any { it.invoiceId == invOpen.id && it.amountCents == 1_500L && it.source == "Manuell" })
+        assertTrue(invoicePayments.any { it.invoiceId == invLegacy.id && it.amountCents == 2_000L && it.bankTransactionId == "tx-inv-legacy" })
+
+        val expensePayments = store.expensePayments()
+        assertEquals(3, expensePayments.size)
+        assertTrue(expensePayments.any { it.expenseId == expEdited.id && it.amountCents == 500L && it.source == "Manuell" })
+        assertTrue(expensePayments.none { it.expenseId == expEdited.id && it.bankTransactionId == "tx-exp-edited" })
+        assertTrue(expensePayments.none { it.expenseId == expDeleted.id })
+        assertTrue(expensePayments.any { it.expenseId == expOpen.id && it.amountCents == 1_200L && it.source == "Manuell" })
+        assertTrue(expensePayments.any { it.expenseId == expLegacy.id && it.amountCents == 3_000L && it.bankTransactionId == "tx-exp-legacy" })
+    }
+
+    @Test fun mainActivityStartupRecoversLegacyPaymentsAndPreservesUserEdits() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                targetContext.packageName, Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
+        val appStore = LocalData(targetContext)
+        val sentinel = File(File(targetContext.cacheDir, "receipt-previews").apply { mkdirs() }, "startup-check-test")
+        try {
+            appStore.clearAllLocalData()
+            val invLegacy = Invoice(id = "inv-start-1", number = "RE-2026-0101", customer = "Start GmbH", description = "Beratung", amountCents = 2_000, status = "Bezahlt", paidCents = 2_000)
+            val invOpen = Invoice(id = "inv-start-2", number = "RE-2026-0102", customer = "Offen GmbH", description = "Entwurf", amountCents = 5_000, status = "Versendet", paidCents = 0)
+            val expLegacy = Expense(id = "exp-start-1", merchant = "Start Hoster", category = "Software", amountCents = 3_000)
+            val expOpen = Expense(id = "exp-start-2", merchant = "Start Laden", category = "Büro", amountCents = 4_000)
+            appStore.saveBusinessProfile(BusinessProfile(businessName = "Atelier Beispiel", contactName = "Alex Beispiel"))
+            appStore.saveInvoices(listOf(invLegacy, invOpen))
+            appStore.saveExpenses(listOf(expLegacy, expOpen))
+            appStore.saveBankTransactions(listOf(
+                BankTransaction("tx-start-inv", "", "2026-12-01", "Start GmbH", "", 2_000, "", matchedInvoiceId = invLegacy.id),
+                BankTransaction("tx-start-exp", "", "2026-12-01", "Start Hoster", "", -3_000, "", matchedExpenseId = expLegacy.id)
+            ))
+
+            sentinel.writeText("1")
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitUntilGone(sentinel)
+            }
+            assertEquals(listOf("tx-start-inv"), appStore.invoicePayments().mapNotNull(InvoicePayment::bankTransactionId))
+            assertEquals(listOf("tx-start-exp"), appStore.expensePayments().mapNotNull(ExpensePayment::bankTransactionId))
+
+            // Second launch has nothing to recover; an edit landing during start must stay intact.
+            sentinel.writeText("1")
+            ActivityScenario.launch(MainActivity::class.java).use {
+                appStore.recordInvoicePayment(invOpen.id, 1_000, LocalDate.parse("2026-12-11"))
+                appStore.recordExpensePayment(expOpen.id, 800, LocalDate.parse("2026-12-11"))
+                waitUntilGone(sentinel)
+            }
+            assertEquals(2, appStore.invoicePayments().size)
+            assertTrue(appStore.invoicePayments().any { it.invoiceId == invOpen.id && it.amountCents == 1_000L })
+            assertEquals(2, appStore.expensePayments().size)
+            assertTrue(appStore.expensePayments().any { it.expenseId == expOpen.id && it.amountCents == 800L })
+        } finally {
+            sentinel.delete()
+            appStore.clearAllLocalData()
+        }
+    }
+
+    private fun waitUntilGone(file: File, timeoutMs: Long = 15_000L) {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        while (file.exists() && System.nanoTime() < deadline) Thread.sleep(10)
+        assertTrue("Startup effect did not reach receipt cleanup in time", !file.exists())
     }
 }

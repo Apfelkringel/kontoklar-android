@@ -36,9 +36,16 @@ fun recoverMatchedBankExpensePayments(
     payments: List<ExpensePayment>,
     transactions: List<BankTransaction>
 ): List<ExpensePayment> {
-    val knownTransactionIds = payments.mapNotNullTo(mutableSetOf(), ExpensePayment::bankTransactionId)
+    val knownTransactionIds = payments.mapNotNullTo(HashSet(), ExpensePayment::bankTransactionId)
     val expensesById = expenses.associateBy(Expense::id)
-    val remainingByExpense = expenses.associate { expense -> expense.id to (expense.amountCents - expensePaidCents(expense, payments)) }.toMutableMap()
+    val paidByExpense = HashMap<String, Long>()
+    for (payment in payments) {
+        // Only existing expenses are summed so orphaned payments cannot trigger overflow.
+        if (payment.expenseId in expensesById) {
+            paidByExpense[payment.expenseId] = Math.addExact(paidByExpense[payment.expenseId] ?: 0L, payment.amountCents)
+        }
+    }
+    val remainingByExpense = expenses.associate { expense -> expense.id to (expense.amountCents - (paidByExpense[expense.id] ?: 0L)) }.toMutableMap()
     return transactions.asSequence()
         .filter { transaction -> transaction.matchedExpenseId != null && transaction.id !in knownTransactionIds && transaction.amountCents < 0 && transaction.amountCents != Long.MIN_VALUE && runCatching { LocalDate.parse(transaction.date) }.isSuccess }
         .mapNotNull { transaction ->

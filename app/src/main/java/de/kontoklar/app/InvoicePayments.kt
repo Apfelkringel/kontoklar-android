@@ -38,9 +38,13 @@ fun recoverMatchedBankPayments(
     payments: List<InvoicePayment>,
     transactions: List<BankTransaction>
 ): List<InvoicePayment> {
-    val knownIds = payments.mapNotNullTo(mutableSetOf(), InvoicePayment::bankTransactionId)
+    val knownIds = payments.mapNotNullTo(HashSet(), InvoicePayment::bankTransactionId)
+    val paidByInvoice = HashMap<String, Long>()
+    for (payment in payments) {
+        paidByInvoice[payment.invoiceId] = (paidByInvoice[payment.invoiceId] ?: 0L) + payment.amountCents
+    }
     val remainingByInvoice = invoices.associate { invoice ->
-        invoice.id to (invoice.paidCents - payments.filter { it.invoiceId == invoice.id }.sumOf(InvoicePayment::amountCents)).coerceAtLeast(0L)
+        invoice.id to (invoice.paidCents - (paidByInvoice[invoice.id] ?: 0L)).coerceAtLeast(0L)
     }.toMutableMap()
     val invoicesById = invoices.associateBy(Invoice::id)
     return transactions.asSequence()

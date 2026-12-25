@@ -24,15 +24,21 @@ internal class BankMatches(private val invoices: Map<String, Invoice>, private v
 
 /** Suggests an invoice only on evidence: its number, its customer or exactly the outstanding amount. */
 internal class InvoiceMatcher(invoices: List<Invoice>) {
-    private class Candidate(val invoice: Invoice, val outstandingCents: Long, val number: Regex?, val customer: Regex?)
+    private class Candidate(val invoice: Invoice, val outstandingCents: Long, val number: Word?, val customer: Word?)
 
+    /** Invoices to one customer share its word. */
+    private val words = hashMapOf<String, Word>()
     private val candidates = invoices.filter { it.status != "Entwurf" && invoiceOutstandingCents(it) > 0 }
         .map { Candidate(it, invoiceOutstandingCents(it), wholeWord(it.number), wholeWord(it.customer)) }
 
     fun match(transaction: BankTransaction): Invoice? {
         if (transaction.amountCents <= 0 || transaction.matchedInvoiceId != null) return null
-        val evidence = listOf(transaction.counterparty, transaction.description, transaction.reference)
-        fun mentions(word: Regex?) = word != null && evidence.any(word::containsMatchIn)
+        val evidence = listOf(transaction.counterparty, transaction.description, transaction.reference).map(::FoldedText)
+        val tokens = evidence.flatMapTo(hashSetOf(), FoldedText::tokens)
+        val searched = hashMapOf<Word, Boolean>()
+        // Most bookings lack a part of the name, which is quicker to see than to search for the name.
+        fun mentions(word: Word?) = word != null && (word.text.german == null || tokens.containsAll(word.text.tokens)) &&
+            searched.getOrPut(word) { evidence.any(word::isIn) }
         return candidates.filter { transaction.amountCents <= it.outstandingCents }.bestBy { candidate ->
             (if (mentions(candidate.number)) 10 else 0) +
                 (if (mentions(candidate.customer)) 5 else 0) +
@@ -40,8 +46,42 @@ internal class InvoiceMatcher(invoices: List<Invoice>) {
         }?.invoice
     }
 
-    private fun wholeWord(value: String): Regex? = value.trim().takeIf(String::isNotEmpty)
-        ?.let { Regex("(?<![\\p{L}\\p{N}])${Regex.escape(it)}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) }
+    private fun wholeWord(value: String): Word? = value.trim().takeIf(String::isNotEmpty)?.let { words.getOrPut(it) { Word(FoldedText(it)) } }
+}
+
+/** A text in one case. ß, ẞ and ss become equal: upper case turns ß into SS, and the first lower case turns ẞ into ß for that. */
+private class FoldedText(val original: String) {
+    private val folded = original.lowercase().uppercase().lowercase()
+
+    /** Null with other letters than German ones, whose case rules differ between Android's regex and String. */
+    val german: String? = folded.takeIf { original.all { it.code < 128 || it in "ÄÖÜäöüß" } }
+
+    /** Runs of letters and digits. */
+    val tokens: List<String> = buildList {
+        var start = 0
+        for (index in 0..folded.length) {
+            if (index < folded.length && folded[index].let { it in 'a'..'z' || it in '0'..'9' || it in "äöü" }) continue
+            if (index > start) add(folded.substring(start, index))
+            start = index + 1
+        }
+    }
+}
+
+/** A name or number that counts only when no letter or digit touches it. The regex can tell for every text, but is slow to build and to run. */
+private class Word(val text: FoldedText) {
+    private val regex by lazy { Regex("(?<![\\p{L}\\p{N}])${Regex.escape(text.original)}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) }
+
+    fun isIn(other: FoldedText): Boolean {
+        val word = text.german ?: return regex.containsMatchIn(other.original)
+        val value = other.german ?: return regex.containsMatchIn(other.original)
+        var start = value.indexOf(word)
+        while (start >= 0) {
+            val end = start + word.length
+            if (value.getOrNull(start - 1)?.isLetterOrDigit() != true && value.getOrNull(end)?.isLetterOrDigit() != true) return true
+            start = value.indexOf(word, start + 1)
+        }
+        return false
+    }
 }
 
 /** Suggests an expense of exactly the debited amount that no booking and no recorded payment covers yet. */

@@ -204,7 +204,11 @@ private fun readXlsxRows(xml: ByteArray, sharedStrings: List<String>): List<List
 }
 
 /** Excel stores binary floats such as 12.340000000000001 and shows 15 significant digits. */
-private fun normalizeXlsxNumber(raw: String): String {
+internal fun normalizeXlsxNumber(raw: String): String {
+    // Up to 15 characters cannot hold more than 15 digits, so there is no float noise to round away.
+    if (raw.length in 1..15 && raw.all { it in '0'..'9' || it == '.' || it == '-' }) {
+        runCatching { BigDecimal(raw).stripTrailingZeros().toPlainString() }.onSuccess { return it }
+    }
     val number = raw.trim().toDoubleOrNull()?.takeIf { kotlin.math.abs(it) < 1e15 } ?: return raw
     return BigDecimal(number).round(MathContext(15)).setScale(15, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 }
@@ -278,7 +282,7 @@ fun parseBankStatementCsv(input: InputStream): ParsedBankStatement {
     val content = decodeBankCsv(bytes)
     // Title lines above the table may contain other separators, so the header decides.
     val rows = listOf(';', ',', '\t').firstNotNullOfOrNull { delimiter ->
-        parseCsvRows(content, delimiter).takeIf { rows -> rows.any { BankCsvColumns(it).isBookingHeader } }
+        parseCsvRows(content, delimiter).takeIf { rows -> rows.any { it.size > 1 && BankCsvColumns(it).isBookingHeader } }
     }
     return parseBankRows(rows ?: emptyList())
 }
@@ -456,10 +460,43 @@ private fun parseCsvRows(content: String, delimiter: Char): List<List<String>> {
     return rows
 }
 
-private fun normalizeBankCsvHeader(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFD)
-    .replace(Regex("\\p{M}+"), "").lowercase().filter(Char::isLetterOrDigit)
+private val combiningMarks = Regex("\\p{M}+")
+private val excelEpoch = LocalDate.of(1899, 12, 30)
 
-private fun parseBankCsvDate(value: String): String? = runCatching { LocalDate.parse(value.trim()).toString() }.getOrNull()
+/** Removes the exact characters Android's `[\s\u00a0\u202f'’]` strips from amounts. */
+internal fun withoutMoneyGrouping(value: String): String = value.filterNot {
+    it == ' ' || it in '\t'..'\r' || it == '\'' ||
+        (it >= '\u0085' && (it == '\u0085' || it == '\u00a0' || it == '\u1680' ||
+            it in '\u2000'..'\u200a' || it == '’' || it == '\u2028' || it == '\u2029' ||
+            it == '\u202f' || it == '\u205f' || it == '\u3000'))
+}
+
+private fun normalizeBankCsvHeader(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFD)
+    .replace(combiningMarks, "").lowercase().filter(Char::isLetterOrDigit)
+
+/** Answers plain-digit ordinary dates without throwing; everything else goes to the unchanged chain below. */
+private fun ordinaryCsvDate(text: String): String? {
+    fun intAt(start: Int, length: Int): Int {
+        var value = 0
+        for (i in start until start + length) {
+            val digit = text[i] - '0'
+            if (digit !in 0..9) return -1
+            value = value * 10 + digit
+        }
+        return value
+    }
+    fun date(y: Int, m: Int, d: Int) = if (y < 0 || m !in 1..12 || d !in 1..31) null else runCatching { LocalDate.of(y, m, d).toString() }.getOrNull()
+    return when {
+        text.length == 10 && text[4] == '-' && text[7] == '-' -> date(intAt(0, 4), intAt(5, 2), intAt(8, 2))
+        text.length == 10 && text[2] == '.' && text[5] == '.' -> date(intAt(6, 4), intAt(3, 2), intAt(0, 2))
+        text.length == 8 && text[2] == '.' && text[5] == '.' -> intAt(6, 2).takeIf { it >= 0 }?.let { date(2000 + it, intAt(3, 2), intAt(0, 2)) }
+        text.length in 5..6 -> intAt(0, text.length).takeIf { it in 20_000..100_000 }?.let { excelEpoch.plusDays(it.toLong()).toString() }
+        else -> null
+    }
+}
+
+internal fun parseBankCsvDate(value: String): String? = ordinaryCsvDate(value.trim())
+    ?: runCatching { LocalDate.parse(value.trim()).toString() }.getOrNull()
     ?: runCatching { DateTimeFormatter.ISO_DATE_TIME.parse(value.trim(), LocalDate::from).toString() }.getOrNull()
     ?: runCatching {
         val parts = value.trim().split('.', '/')
@@ -477,8 +514,7 @@ private fun parseBankCsvDate(value: String): String? = runCatching { LocalDate.p
  * exactly three digits could mean either, so it is refused unless the export is known to use points.
  */
 private fun parseBankCsvMoneyCents(value: String, decimalPoint: Boolean): Long {
-    val cleaned = value.replace("€", "").replace("EUR", "", ignoreCase = true).replace('−', '-')
-        .replace(Regex("[\\s\\u00a0\\u202f'’]"), "")
+    val cleaned = withoutMoneyGrouping(value.replace("€", "").replace("EUR", "", ignoreCase = true).replace('−', '-'))
     if (cleaned.isBlank()) return 0L
     val lastSeparator = cleaned.indexOfLast { it == ',' || it == '.' }
     val separators = cleaned.filter { it == ',' || it == '.' }

@@ -8,6 +8,7 @@ import java.io.FilterInputStream
 import java.io.InputStream
 import java.security.MessageDigest
 import java.time.LocalDate
+import java.util.Locale
 
 private const val MAX_STATEMENT_PDF_BYTES = 60L * 1024 * 1024
 private const val MAX_STATEMENT_TEXT_LENGTH = 20 * 1024 * 1024
@@ -74,8 +75,15 @@ internal class StatementIds {
     private fun ordinalOf(key: String): Int = ordinals.getOrDefault(key, 0).also { ordinals[key] = it + 1 }
 }
 
-internal fun sha256Hex(value: String): String = MessageDigest.getInstance("SHA-256")
-    .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+private val HEX_BYTES = Array(256) { "%02x".format(Locale.ROOT, it) }
+
+internal fun bytesToHex(bytes: ByteArray): String =
+    bytes.joinToString("") { HEX_BYTES[it.toInt() and 0xff] }
+
+internal fun sha256Hex(value: String): String =
+    bytesToHex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))
+
+private val dateSeparators = Regex("[\\s./]+")
 
 private val statementMonths = listOf(
     setOf("jan"), setOf("feb"), setOf("mär", "mar", "mrz"), setOf("apr"), setOf("mai", "may"), setOf("jun"),
@@ -85,7 +93,7 @@ private val statementMonths = listOf(
 /** Reads ISO, numeric German and written German or English dates such as "01 Nov. 2026". */
 internal fun parseStatementDate(value: String): String? = runCatching {
     val text = value.trim()
-    val parts = text.split(Regex("[\\s./]+")).filter(String::isNotBlank)
+    val parts = text.split(dateSeparators).filter(String::isNotBlank)
     when {
         text.contains('-') -> LocalDate.parse(text)
         else -> {
@@ -98,8 +106,7 @@ internal fun parseStatementDate(value: String): String? = runCatching {
 }.getOrNull()
 
 internal fun parseStatementMoney(value: String): Long {
-    val cleaned = value.replace("EUR", "", ignoreCase = true).replace("€", "")
-        .replace("−", "-").replace(Regex("[\\s\\u00a0\\u202f'’]"), "").trim()
+    val cleaned = withoutMoneyGrouping(value.replace("EUR", "", ignoreCase = true).replace("€", "").replace("−", "-")).trim()
     val sign = if (cleaned.startsWith('-')) -1 else 1
     val unsigned = cleaned.removePrefix("-").removePrefix("+")
     val decimalSeparator = maxOf(unsigned.lastIndexOf(','), unsigned.lastIndexOf('.'))

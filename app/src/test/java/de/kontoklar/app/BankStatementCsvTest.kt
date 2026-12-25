@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
+import java.security.MessageDigest
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.Random
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -170,6 +178,14 @@ class BankStatementCsvTest {
 
     private fun csv(vararg lines: String) = parseBankStatement(ByteArrayInputStream(lines.joinToString("\n").toByteArray()))
 
+    @Test fun readsEveryDateNotation() {
+        fun date(text: String) = runCatching { csv("Buchungstag;Betrag;Verwendungszweck", "$text;-1,00;Test").transactions.single().date }.getOrNull()
+
+        listOf("16.09.2026", "16.9.26", "16/09/2026", "2026-09-16", "2026-09-16T23:59:59Z", "2026-09-16T10:00:00.5+02:00[Europe/Berlin]", "46281", "46281.75")
+            .forEach { assertEquals(it, "2026-09-16", date(it)) }
+        listOf("31.02.2026", "2026-02-29", "2026-09-16T25:00:00", "16.09", "20260916", "19999", "Vorgemerkt").forEach { assertEquals(it, null, date(it)) }
+    }
+
     @Test fun readsThousandsSeparatorsInBothNotationsAndRefusesAmbiguousOnes() {
         fun cents(amount: String) = csv("Buchungstag;Betrag;Verwendungszweck", "16.09.2026;$amount;Test").transactions.single().amountCents
 
@@ -177,6 +193,8 @@ class BankStatementCsvTest {
         assertEquals(123_456_789L, cents("1.234.567,89"))
         assertEquals(-123_450L, cents("-1.234,5 €"))
         assertEquals(120_000L, cents("1200"))
+        listOf("1 234,56", "1\u00a0234,56", "1\u202f234,56", "1\u2009234,56", "1'234.56", "1’234.56").forEach { assertEquals(it, 123_456L, cents(it)) }
+        assertTrue(runCatching { cents("1\u001f234,56") }.isFailure)
         assertEquals(1_250L, cents("12.50"))
         assertTrue(runCatching { cents("1.200.00") }.isFailure)
         assertTrue(runCatching { cents("1.234,567.89") }.isFailure)
@@ -254,11 +272,11 @@ class BankStatementCsvTest {
         val workbook = ByteArrayOutputStream()
         ZipOutputStream(workbook).use { zip ->
             zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
-            zip.write("""<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>Buchungsdatum</t></is></c><c r="B1" t="inlineStr"><is><t>Betrag</t></is></c></row><row><c r="A2"><v>46280</v></c><c r="B2"><v>12.340000000000001</v></c></row><row><c r="A3"><v>46280</v></c><c r="B3"><v>-1.2E3</v></c><c r="C3"><v>1E100000000</v></c></row></sheetData></worksheet>""".toByteArray())
+            zip.write("""<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>Buchungsdatum</t></is></c><c r="B1" t="inlineStr"><is><t>Betrag</t></is></c></row><row><c r="A2"><v>46280</v></c><c r="B2"><v>12.340000000000001</v></c></row><row><c r="A3"><v>46280</v></c><c r="B3"><v>-1.2E3</v></c><c r="C3"><v>1E100000000</v></c></row><row><c r="A4"><v>46280</v></c><c r="B4"><v>1E-16</v></c></row><row><c r="A5"><v>46280.0</v></c><c r="B5"><v>-1000.50</v></c></row></sheetData></worksheet>""".toByteArray())
             zip.closeEntry()
         }
 
-        assertEquals(listOf(1_234L, -120_000L), parseBankStatement(ByteArrayInputStream(workbook.toByteArray())).transactions.map { it.amountCents })
+        assertEquals(listOf(1_234L, -120_000L, -100_050L), parseBankStatement(ByteArrayInputStream(workbook.toByteArray())).transactions.map { it.amountCents })
     }
 
     @Test fun reportsWhatAnImportChanged() {
@@ -278,5 +296,106 @@ class BankStatementCsvTest {
 
         assertEquals(-10_100L, parsed.transactions.single().amountCents)
         assertEquals(10_000L, parsed.securities.single().quoteMinor)
+    }
+
+    @Test fun withoutMoneyGroupingMatchesOldRegexForEveryBmpCharacter() {
+        // Android's java.util.regex.Pattern always enables UNICODE_CHARACTER_CLASS (?U).
+        val oldRegex = Regex("(?U)[\\s\\u00a0\\u202f'’]")
+        for (code in 0..0xFFFF) {
+            val s = "1${code.toChar()}2"
+            assertEquals("U+%04X".format(Locale.ROOT, code), s.replace(oldRegex, ""), withoutMoneyGrouping(s))
+        }
+    }
+
+    @Test fun sha256HexMatchesOldFormattingForAllBytesAndRandomTexts() {
+        val allBytes = ByteArray(256) { it.toByte() }
+        assertEquals(allBytes.joinToString("") { "%02x".format(it) }, bytesToHex(allBytes))
+        val rng = Random(20261225L)
+        val pieces = listOf("a", "Z", "0", " ", "\u001f", "ä", "Ö", "ß", "€", "💶", "👨‍👩‍👧‍👦", "\n", "\"", ";")
+        val md = MessageDigest.getInstance("SHA-256")
+        repeat(1_000) {
+            val text = buildString { repeat(rng.nextInt(80)) { append(pieces[rng.nextInt(pieces.size)]) } }
+            val expected = md.digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            assertEquals(expected, sha256Hex(text))
+        }
+    }
+
+    @Test fun ordinaryDatesAndExcelNumbersMatchOriginalCode() {
+        fun oldDate(value: String): String? = runCatching { LocalDate.parse(value.trim()).toString() }.getOrNull()
+            ?: runCatching { DateTimeFormatter.ISO_DATE_TIME.parse(value.trim(), LocalDate::from).toString() }.getOrNull()
+            ?: runCatching {
+                val parts = value.trim().split('.', '/')
+                require(parts.size == 3)
+                LocalDate.of(parts[2].toInt() + if (parts[2].length == 2) 2000 else 0, parts[1].toInt(), parts[0].toInt()).toString()
+            }.getOrNull()
+            ?: runCatching {
+                val serial = value.trim().toDouble().toLong()
+                require(serial in 20_000..100_000)
+                LocalDate.of(1899, 12, 30).plusDays(serial).toString()
+            }.getOrNull()
+
+        fun oldXlsx(raw: String): String {
+            val number = raw.trim().toDoubleOrNull()?.takeIf { kotlin.math.abs(it) < 1e15 } ?: return raw
+            return BigDecimal(number).round(MathContext(15)).setScale(15, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        }
+
+        val sampleYears = listOf(1900, 1999, 2000, 2024, 2026, 2099, 2100, 2199)
+        for (year in sampleYears) {
+            var d = LocalDate.of(year, 1, 1)
+            val end = LocalDate.of(year, 12, 31)
+            while (!d.isAfter(end)) {
+                val iso = "%04d-%02d-%02d".format(Locale.ROOT, d.year, d.monthValue, d.dayOfMonth)
+                val de4 = "%02d.%02d.%04d".format(Locale.ROOT, d.dayOfMonth, d.monthValue, d.year)
+                assertEquals(iso, oldDate(iso), parseBankCsvDate(iso))
+                assertEquals(de4, oldDate(de4), parseBankCsvDate(de4))
+                if (year in 2000..2099) {
+                    val de2 = "%02d.%02d.%02d".format(Locale.ROOT, d.dayOfMonth, d.monthValue, d.year % 100)
+                    assertEquals(de2, oldDate(de2), parseBankCsvDate(de2))
+                }
+                d = d.plusDays(1)
+            }
+        }
+        for (serial in listOf(19_999, 20_000, 20_001, 46_280, 99_999, 100_000, 100_001)) {
+            val s = serial.toString()
+            assertEquals(s, oldDate(s), parseBankCsvDate(s))
+        }
+        val badDayMonth = listOf(0, 1, 12, 13, 28, 29, 30, 31, 32, 99)
+        for (m in badDayMonth) for (day in badDayMonth) {
+            for (s in listOf("2026-%02d-%02d", "%02d.%02d.2026", "%02d.%02d.2024", "%02d.%02d.1900", "%02d.%02d.26").map { it.format(Locale.ROOT, if (it.startsWith("2026")) m else day, if (it.startsWith("2026")) day else m) }) {
+                assertEquals(s, oldDate(s), parseBankCsvDate(s))
+            }
+        }
+        for (cents in -10_000..10_000) {
+            val sign = if (cents < 0) "-" else ""
+            val a = kotlin.math.abs(cents)
+            val s = "$sign${a / 100}.%02d".format(Locale.ROOT, a % 100)
+            assertEquals(s, oldXlsx(s), normalizeXlsxNumber(s))
+        }
+        val xlsxEdges = listOf(
+            "0", "-0", "-0.00", "0.00", ".5", "5.", "005", "46280", "-99999.99", "99999.99",
+            "12.340000000000001", "-1.2E3", "1E-16", "1E100000000", "999999999999999", "1000000000000000",
+            "12.340000000000", ".00000000000001", "-.", "--1", "1-2", "1.2.3", "", "   "
+        )
+        for (raw in xlsxEdges) assertEquals(raw, oldXlsx(raw), normalizeXlsxNumber(raw))
+    }
+
+    @Test fun singleColumnAndHeaderDelimiterSelectionMatchesOriginalCode() {
+        val oneColumnHeaders = listOf(
+            "Buchungstag", "Buchungsdatum", "Booking Date", "Date", "Datum", "Buchung",
+            "Betrag", "Amount", "Umsatz in EUR", "Zahlungseingang", "Zahlungsausgang", "Credit", "Debit",
+            "Buchungstag Betrag", "Datum Zahlungseingang", "\"Date,Amount\"", "\"Buchungstag;Betrag\""
+        )
+        for (header in oneColumnHeaders) {
+            val err = runCatching { csv(header, "16.09.2026") }.exceptionOrNull()
+            assertTrue("1-col '$header' must be refused", err?.message.orEmpty().contains("Umsatzexport"))
+        }
+        assertTrue(
+            runCatching { csv("Buchungstag", "\"unclosed") }.exceptionOrNull()?.message.orEmpty().contains("Anführungszeichen")
+        )
+        val withOneColTitle = csv("Kontoauszug", "DE89 3704 0044 0532 0130 00", "Booking Date,Partner Name,Amount (EUR)", "2026-09-16,Shop,-5.00")
+        assertEquals(listOf("DE89370400440532013000"), withOneColTitle.accountIbans)
+        assertEquals(-500L, withOneColTitle.transactions.single().amountCents)
+        val tabFile = csv("Titel", "Buchungstag\tBetrag\tVerwendungszweck", "16.09.2026\t-12,50\tTest")
+        assertEquals(-1_250L, tabFile.transactions.single().amountCents)
     }
 }

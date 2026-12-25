@@ -12,6 +12,7 @@ private val trTableEnd = Regex("^(?:TRADE REPUBLIC BANK GMBH|BARMITTELÜBERSICHT
 private val trTransfer = Regex("(?:Incoming|Outgoing) transfer (?:from|for) (.+?)(?: \\([A-Z]{2}\\d{2}[A-Z0-9]+\\))?$", RegexOption.IGNORE_CASE)
 private val trIban = Regex("\\b([A-Z]{2}\\d{2}(?: ?[A-Z0-9]){11,30})\\b")
 private val trLegacyRow = Regex("^\\s*(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./]\\d{1,2}[./]\\d{4})\\s+(.+?)\\s*$")
+private val trWhitespace = Regex("\\s+")
 
 private class TradeRepublicRow(val date: String) {
     val lines = mutableListOf<String>()
@@ -19,7 +20,7 @@ private class TradeRepublicRow(val date: String) {
 
 /** Parses only recognized Trade Republic account-statement table layouts; no values are guessed from unknown PDFs. */
 internal fun parseTradeRepublicStatementText(text: String): ParsedBankStatement {
-    val lines = text.replace(trSplitDate, "$1 $2 $3").lines().map { it.replace(Regex("\\s+"), " ").trim() }
+    val lines = text.replace(trSplitDate, "$1 $2 $3").lines().map { it.replace(trWhitespace, " ").trim() }
     // Bookings name other people's IBANs, so only the lines above the first table count.
     val iban = lines.takeWhile { !trTableHeader.matches(it) && !it.startsWith("BUCHUNGSTAG", ignoreCase = true) }
         .firstNotNullOfOrNull { trIban.find(it)?.groupValues?.get(1) }.orEmpty().replace(" ", "")

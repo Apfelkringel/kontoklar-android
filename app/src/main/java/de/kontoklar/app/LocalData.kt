@@ -301,8 +301,12 @@ class LocalData(context: Context) {
         require(importedTaxDeadlines.map { it.id }.distinct().size == importedTaxDeadlines.size) { "Die Sicherung enthält doppelte Steuertermine." }
         require(importedRecurringPlans.map { it.id }.distinct().size == importedRecurringPlans.size) { "Die Sicherung enthält doppelte wiederkehrende Rechnungen." }
         require(importedRecurringExpenses.map { it.id }.distinct().size == importedRecurringExpenses.size) { "Die Sicherung enthält doppelte wiederkehrende Ausgaben." }
+        // Duplicate ids in invoices, expenses, and bank transactions were rejected above.
+        val importedInvoicesById = importedInvoices.associateBy(Invoice::id)
+        val importedExpensesById = importedExpenses.associateBy(Expense::id)
+        val importedBankTransactionsById = importedBankTransactions.associateBy(BankTransaction::id)
         require(importedInvoicePayments.all { payment ->
-            payment.id.isNotBlank() && payment.invoiceId in importedInvoices.map(Invoice::id).toSet() &&
+            payment.id.isNotBlank() && payment.invoiceId in importedInvoicesById &&
                 payment.amountCents > 0 && validIsoDate(payment.date) && payment.source in setOf("Manuell", "Kontoauszug") &&
                 ((payment.source == "Kontoauszug") == (payment.bankTransactionId != null))
         }) { "Die Sicherung enthält ungültige Zahlungseingänge." }
@@ -311,14 +315,15 @@ class LocalData(context: Context) {
             "Die Sicherung enthält doppelte Zahlungseingänge oder Kontoauszugszuordnungen."
         }
         require(importedInvoicePayments.groupBy(InvoicePayment::invoiceId).all { (invoiceId, payments) ->
-            val invoice = importedInvoices.first { it.id == invoiceId }
+            val invoice = importedInvoicesById.getValue(invoiceId)
             runCatching { payments.fold(0L) { sum, payment -> Math.addExact(sum, payment.amountCents) } <= invoice.paidCents }.getOrDefault(false)
         }) { "Die Zahlungseingänge der Sicherung überschreiten den gespeicherten Rechnungszahlungsstand." }
         require(importedInvoicePayments.filter { it.source == "Kontoauszug" }.all { payment ->
-            importedBankTransactions.any { transaction -> transaction.id == payment.bankTransactionId && transaction.matchedInvoiceId == payment.invoiceId && transaction.amountCents == payment.amountCents && transaction.date == payment.date }
+            val transaction = importedBankTransactionsById[payment.bankTransactionId]
+            transaction != null && transaction.matchedInvoiceId == payment.invoiceId && transaction.amountCents == payment.amountCents && transaction.date == payment.date
         }) { "Eine Zahlungseingang-Zuordnung passt nicht zum importierten Kontoauszug." }
         require(importedExpensePayments.all { payment ->
-            payment.id.isNotBlank() && payment.expenseId in importedExpenses.map(Expense::id).toSet() && payment.amountCents > 0 &&
+            payment.id.isNotBlank() && payment.expenseId in importedExpensesById && payment.amountCents > 0 &&
                 validIsoDate(payment.date) && payment.source in setOf("Manuell", "Kontoauszug") &&
                 ((payment.source == "Kontoauszug") == (payment.bankTransactionId != null))
         }) { "Die Sicherung enthält ungültige Auszahlungsdaten." }
@@ -327,11 +332,12 @@ class LocalData(context: Context) {
             "Die Sicherung enthält doppelte Auszahlungen oder Kontoauszugszuordnungen."
         }
         require(importedExpensePayments.groupBy(ExpensePayment::expenseId).all { (expenseId, payments) ->
-            val expense = importedExpenses.first { it.id == expenseId }
+            val expense = importedExpensesById.getValue(expenseId)
             runCatching { payments.fold(0L) { sum, payment -> Math.addExact(sum, payment.amountCents) } <= expense.amountCents }.getOrDefault(false)
         }) { "Die Auszahlungen der Sicherung überschreiten den gespeicherten Ausgabenbetrag." }
         require(importedExpensePayments.filter { it.source == "Kontoauszug" }.all { payment ->
-            importedBankTransactions.any { transaction -> transaction.id == payment.bankTransactionId && transaction.matchedExpenseId == payment.expenseId && transaction.amountCents == -payment.amountCents && transaction.date == payment.date }
+            val transaction = importedBankTransactionsById[payment.bankTransactionId]
+            transaction != null && transaction.matchedExpenseId == payment.expenseId && transaction.amountCents == -payment.amountCents && transaction.date == payment.date
         }) { "Eine Auszahlung-Zuordnung passt nicht zum importierten Kontoauszug." }
 
         check(prefs.putStrings(mapOf(

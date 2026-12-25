@@ -24,11 +24,10 @@ internal fun InvoicesScreen(invoices: List<Invoice>, onSelect: (Invoice) -> Unit
     var query by rememberSaveable { mutableStateOf("") }
     val today = LocalDate.now()
     val searchable = remember(invoices) {
-        invoices.map { it to listOf(it.number, it.customer, it.description, it.status, formatDate(it.date), formatDate(it.dueDate), it.date, it.dueDate, formatEuro(it.amountCents)).joinToString("\n").lowercase() }
+        Searchable(invoices) { listOf(it.number, it.customer, it.description, it.status, formatDate(it.date), formatDate(it.dueDate), it.date, it.dueDate, formatEuro(it.amountCents)).joinToString("\n") }
     }
     val groups = remember(searchable, query, today) {
-        val wanted = query.trim().lowercase()
-        searchable.filter { wanted in it.second }.map { it.first }.groupBy { invoiceGroup(it, today) }.toSortedMap()
+        searchable.matching(query).groupBy { invoiceGroup(it, today) }.toSortedMap()
     }
     LazyColumn(contentPadding = PagePadding) {
         if (invoices.isEmpty()) item { Sentence(listOf(Words("Noch keine Rechnungen. Tippe auf das Plus, um die erste zu schreiben."))) }

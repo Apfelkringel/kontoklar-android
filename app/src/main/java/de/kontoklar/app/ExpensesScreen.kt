@@ -28,11 +28,10 @@ internal fun monthTitle(isoDate: String): String = isoDate(isoDate)?.let { "${Mo
 internal fun ExpensesScreen(expenses: List<Expense>, onScan: () -> Unit, onImportInvoice: () -> Unit, onSelect: (Expense) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val searchable = remember(expenses) {
-        expenses.sortedByDescending(Expense::date).map { it to listOf(it.merchant, it.category, it.note, it.date, formatDate(it.date), formatEuro(it.amountCents), if (it.receiptUri.isNullOrBlank()) "Beleg fehlt" else "").joinToString("\n").lowercase() }
+        Searchable(expenses.sortedByDescending(Expense::date)) { listOf(it.merchant, it.category, it.note, it.date, formatDate(it.date), formatEuro(it.amountCents), if (it.receiptUri.isNullOrBlank()) "Beleg fehlt" else "").joinToString("\n") }
     }
     val months = remember(searchable, query) {
-        val wanted = query.trim().lowercase()
-        searchable.filter { wanted in it.second }.map { it.first }.groupBy { monthTitle(it.date) }
+        searchable.matching(query).groupBy { monthTitle(it.date) }
     }
     LazyColumn(contentPadding = PagePadding) {
         item {

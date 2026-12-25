@@ -87,15 +87,14 @@ internal fun BankingScreen(
     var toMatch by remember { mutableStateOf<BankTransaction?>(null) }
 
     val searchable = remember(transactions) {
-        transactions.sortedByDescending(BankTransaction::date).map {
-            it to listOf(it.counterparty, it.description, it.reference, it.accountIban, it.date, formatDate(it.date), formatEuro(it.amountCents), it.userClassification).joinToString("\n").lowercase()
+        Searchable(transactions.sortedByDescending(BankTransaction::date)) {
+            listOf(it.counterparty, it.description, it.reference, it.accountIban, it.date, formatDate(it.date), formatEuro(it.amountCents), it.userClassification).joinToString("\n")
         }
     }
     val months = remember(searchable, query, filter) {
-        val wanted = query.trim().lowercase()
-        searchable.filter { filter.accepts(it.first) && wanted in it.second }.map { it.first }.groupBy { it.date.take(7) }
+        searchable.matching(query).filter(filter.accepts).groupBy { it.date.take(7) }
     }
-    val matching = remember(searchable, matches) { searchable.map { it.first }.filter { it in matches } }
+    val matching = remember(searchable, matches) { searchable.items.filter { it in matches } }
     val invoicesById = remember(invoices) { invoices.associateBy(Invoice::id) }
     val expensesById = remember(expenses) { expenses.associateBy(Expense::id) }
 

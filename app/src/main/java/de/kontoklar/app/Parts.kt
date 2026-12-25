@@ -78,6 +78,16 @@ internal fun Line(title: String, amount: String, subtitle: String = "", amountTo
 @Composable
 internal fun Note(text: String) = Text(text, Modifier.padding(vertical = 10.dp), color = Muted, fontSize = 13.sp)
 
+/** A list with a search text for each entry. The texts are only built once somebody searches. */
+internal class Searchable<T>(val items: List<T>, text: (T) -> String) {
+    private val texts by lazy(LazyThreadSafetyMode.NONE) { items.map { text(it).lowercase() } }
+
+    fun matching(query: String): List<T> {
+        val wanted = query.trim().lowercase()
+        return if (wanted.isEmpty()) items else items.filterIndexed { index, _ -> wanted in texts[index] }
+    }
+}
+
 @Composable
 internal fun SearchField(query: String, onChange: (String) -> Unit, label: String) = OutlinedTextField(
     value = query,

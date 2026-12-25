@@ -1,8 +1,6 @@
 package de.kontoklar.app
 
 import android.Manifest
-import android.content.Context
-import android.content.ContextWrapper
 import android.os.Build
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,26 +18,18 @@ import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class LocalDataPersistenceTest {
-    private val preferencesName = "kontoklar_local_data_instrumentation_test"
     private val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
-    private lateinit var context: Context
-    private lateinit var store: LocalData
+    private val store = LocalData(isolatedContext("kontoklar_local_data_instrumentation_test"))
 
     private val invoice = Invoice(id = "invoice-1", number = "RE-2026-0001", customer = "Muster GmbH", description = "Beratung", amountCents = 10_000, status = "Versendet")
     private val expense = Expense(id = "expense-1", merchant = "Papierladen", category = "Büro", amountCents = 5_000)
 
     @Before fun setUp() {
-        context = object : ContextWrapper(InstrumentationRegistry.getInstrumentation().context) {
-            override fun getSharedPreferences(name: String, mode: Int) = targetContext.getSharedPreferences(preferencesName, mode)
-        }
-        store = LocalData(context)
         store.saveInvoices(listOf(invoice))
         store.saveExpenses(listOf(expense))
     }
 
-    @After fun tearDown() {
-        targetContext.deleteSharedPreferences(preferencesName)
-    }
+    @After fun tearDown() { store.clearAllLocalData() }
 
     @Test fun everyRecordedPaymentIsKept() {
         store.recordInvoicePayment(invoice.id, 2_000, LocalDate.parse("2026-12-01"))

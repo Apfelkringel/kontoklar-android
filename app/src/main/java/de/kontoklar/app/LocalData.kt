@@ -199,8 +199,33 @@ fun List<Project>.withoutProject(id: String): List<Project> = filterNot { it.id 
 
 class LocalData(context: Context) {
     private val prefs = SecureLocalPreferences(context)
+    private val store = LocalStore.of(prefs)
 
-    fun clearAllLocalData(): Boolean = prefs.clear()
+    private val invoiceList = StoredList("invoices", ::invoiceFromJson, ::invoiceToJson)
+    private val invoicePaymentList = StoredList("invoice_payments", ::invoicePaymentFromJson, ::invoicePaymentToJson)
+    private val offerList = StoredList("offers", ::offerFromJson, ::offerToJson)
+    private val expenseList = StoredList("expenses", ::expenseFromJson, ::expenseToJson)
+    private val expensePaymentList = StoredList("expense_payments", ::expensePaymentFromJson, ::expensePaymentToJson)
+    private val bankTransactionList = StoredList("bank_transactions", ::bankTransactionFromJson, ::bankTransactionToJson)
+    private val bankAccountList = StoredList("bank_accounts", ::bankAccountFromJson, ::bankAccountToJson)
+    private val bankSecurityList = StoredList("bank_securities", ::bankSecurityFromJson, ::bankSecurityToJson)
+    private val customerList = StoredList("customers", ::customerFromJson, ::customerToJson)
+    private val productList = StoredList("products", ::productFromJson, ::productToJson)
+    private val taxDeadlineList = StoredList("tax_deadlines", ::taxDeadlineFromJson, ::taxDeadlineToJson)
+    private val recurringInvoiceList = StoredList("recurring_invoices", ::recurringInvoicePlanFromJson, ::recurringInvoicePlanToJson)
+    private val recurringExpenseList = StoredList("recurring_expenses", ::recurringExpensePlanFromJson, ::recurringExpensePlanToJson)
+    private val projectList = StoredList("projects", ::projectFromJson, ::projectToJson)
+    private val timeEntryList = StoredList("time_entries", ::timeEntryFromJson, ::timeEntryToJson)
+    /** At most one item. It is stored like a list, so that a restore can replace it together with them. */
+    private val profileList = StoredList("business_profile", ::businessProfileFromJson, ::businessProfileJson)
+
+    fun clearAllLocalData(): Boolean = store.clear()
+
+    /** True while the last changes are in memory only because writing them failed. */
+    internal var writeFailed: Boolean by store::failed
+
+    /** Waits until all changes are on disk. False if that failed. */
+    fun flush(): Boolean = store.flush()
 
     fun backupDriveFolder(): String? = prefs.getString("backup_drive_folder")
 
@@ -218,11 +243,11 @@ class LocalData(context: Context) {
         prefs.putString("confirmed_damaged_lists", prefs.damagedCopies().joinToString("\n"), commit = true)
     }
 
-    fun exportSnapshot(): JSONObject {
+    fun exportSnapshot(): JSONObject = synchronized(store) {
         val invoices = storedArray("invoices")
         val expenses = storedArray("expenses")
         val bookings = storedArray("bank_transactions")
-        return JSONObject()
+        JSONObject()
             .put("schemaVersion", 1)
             .put("businessProfile", businessProfileJson(businessProfile()))
             .put("invoices", invoices)
@@ -340,32 +365,27 @@ class LocalData(context: Context) {
             transaction != null && transaction.matchedExpenseId == payment.expenseId && transaction.amountCents == -payment.amountCents && transaction.date == payment.date
         }) { "Eine Auszahlung-Zuordnung passt nicht zum importierten Kontoauszug." }
 
-        check(prefs.putStrings(mapOf(
-            "invoices" to snapshot.getJSONArray("invoices").toString(),
-            "invoice_payments" to JSONArray(importedInvoicePayments.map(::invoicePaymentToJson)).toString(),
-            "offers" to snapshot.getJSONArray("offers").toString(),
-            "expenses" to snapshot.getJSONArray("expenses").toString(),
-            "expense_payments" to JSONArray(importedExpensePayments.map(::expensePaymentToJson)).toString(),
-            "bank_transactions" to (snapshot.optJSONArray("bankTransactions") ?: JSONArray()).toString(),
-            "bank_accounts" to (snapshot.optJSONArray("bankAccounts") ?: JSONArray()).toString(),
-            "bank_securities" to (snapshot.optJSONArray("bankSecurities") ?: JSONArray()).toString(),
-            "customers" to snapshot.getJSONArray("customers").toString(),
-            "products" to (snapshot.optJSONArray("products") ?: JSONArray()).toString(),
-            "tax_deadlines" to (snapshot.optJSONArray("taxDeadlines") ?: JSONArray()).toString(),
-            "recurring_invoices" to (snapshot.optJSONArray("recurringInvoices") ?: JSONArray()).toString(),
-            "recurring_expenses" to (snapshot.optJSONArray("recurringExpenses") ?: JSONArray()).toString(),
-            "projects" to (snapshot.optJSONArray("projects") ?: JSONArray()).toString(),
-            "time_entries" to JSONArray(importedTimeEntries.map(::timeEntryToJson)).toString(),
-            "business_profile" to businessProfileJson(importedProfile).toString()
+        check(store.replace(mapOf(
+            "invoices" to snapshot.getJSONArray("invoices"),
+            "invoice_payments" to JSONArray(importedInvoicePayments.map(::invoicePaymentToJson)),
+            "offers" to snapshot.getJSONArray("offers"),
+            "expenses" to snapshot.getJSONArray("expenses"),
+            "expense_payments" to JSONArray(importedExpensePayments.map(::expensePaymentToJson)),
+            "bank_transactions" to (snapshot.optJSONArray("bankTransactions") ?: JSONArray()),
+            "bank_accounts" to (snapshot.optJSONArray("bankAccounts") ?: JSONArray()),
+            "bank_securities" to (snapshot.optJSONArray("bankSecurities") ?: JSONArray()),
+            "customers" to snapshot.getJSONArray("customers"),
+            "products" to (snapshot.optJSONArray("products") ?: JSONArray()),
+            "tax_deadlines" to (snapshot.optJSONArray("taxDeadlines") ?: JSONArray()),
+            "recurring_invoices" to (snapshot.optJSONArray("recurringInvoices") ?: JSONArray()),
+            "recurring_expenses" to (snapshot.optJSONArray("recurringExpenses") ?: JSONArray()),
+            "projects" to (snapshot.optJSONArray("projects") ?: JSONArray()),
+            "time_entries" to JSONArray(importedTimeEntries.map(::timeEntryToJson)),
+            "business_profile" to JSONArray().put(businessProfileJson(importedProfile))
         ))) { "Die wiederhergestellten Daten konnten nicht dauerhaft gespeichert werden." }
     }
 
-    private fun storedArray(key: String): JSONArray = try {
-        prefs.getString(key, null)?.let(::JSONArray) ?: JSONArray()
-    } catch (damaged: DamagedLocalDataException) {
-        prefs.setAsideDamaged(key, damaged.storedValue)
-        storedArray(key)
-    }
+    private fun storedArray(name: String): JSONArray = store.stored(name)
 
     /**
      * Restoring refuses payments whose invoice, expense or booking is missing, which happens after a list was damaged.
@@ -561,57 +581,58 @@ class LocalData(context: Context) {
         dueDate = it.optString("dueDate"), note = it.optString("note"), completed = it.optBoolean("completed")
     )
 
-    fun invoices(): List<Invoice> = read("invoices", ::invoiceFromJson)
-    fun invoicePayments(): List<InvoicePayment> = read("invoice_payments", ::invoicePaymentFromJson)
+    private fun offerToJson(it: Offer) = JSONObject().put("id", it.id).put("number", it.number).put("customer", it.customer).put("customerId", it.customerId).put("customerAddress", it.customerAddress).put("customerEmail", it.customerEmail).put("description", it.description).put("amountCents", it.amountCents).put("date", it.date).put("validUntil", it.validUntil).put("status", it.status).put("convertedInvoiceId", it.convertedInvoiceId).put("lines", JSONArray().apply { it.lines.forEach { line -> put(JSONObject().put("description", line.description).put("amountCents", line.amountCents)) } })
+    private fun customerToJson(it: Customer) = JSONObject().put("id", it.id).put("name", it.name).put("email", it.email).put("street", it.street).put("postalCode", it.postalCode).put("city", it.city).put("taxNumber", it.taxNumber)
+    private fun productToJson(it: Product) = JSONObject().put("id", it.id).put("name", it.name).put("description", it.description).put("unitPriceCents", it.unitPriceCents)
+    private fun taxDeadlineToJson(it: TaxDeadline) = JSONObject().put("id", it.id).put("title", it.title).put("dueDate", it.dueDate).put("note", it.note).put("completed", it.completed)
 
-    fun offers(): List<Offer> = read("offers", ::offerFromJson)
+    fun invoices(): List<Invoice> = store.read(invoiceList)
+    fun invoicePayments(): List<InvoicePayment> = store.read(invoicePaymentList)
 
-    fun expenses(): List<Expense> = read("expenses", ::expenseFromJson)
-    fun projects(): List<Project> = read("projects", ::projectFromJson)
-    fun timeEntries(): List<TimeEntry> = read("time_entries", ::timeEntryFromJson)
-    fun expensePayments(): List<ExpensePayment> = read("expense_payments", ::expensePaymentFromJson)
-    fun bankTransactions(): List<BankTransaction> = read("bank_transactions", ::bankTransactionFromJson)
-    fun bankAccounts(): List<BankAccountSummary> = read("bank_accounts", ::bankAccountFromJson)
-    fun bankSecurities(): List<BankSecurityPosition> = read("bank_securities", ::bankSecurityFromJson)
+    fun offers(): List<Offer> = store.read(offerList)
 
-    fun saveInvoices(values: List<Invoice>) = write("invoices", values.map(::invoiceToJson))
-    fun saveInvoicePayments(values: List<InvoicePayment>) = write("invoice_payments", values.map(::invoicePaymentToJson))
-    fun saveOffers(values: List<Offer>) = write("offers", values.map { JSONObject().put("id", it.id).put("number", it.number).put("customer", it.customer).put("customerId", it.customerId).put("customerAddress", it.customerAddress).put("customerEmail", it.customerEmail).put("description", it.description).put("amountCents", it.amountCents).put("date", it.date).put("validUntil", it.validUntil).put("status", it.status).put("convertedInvoiceId", it.convertedInvoiceId).put("lines", JSONArray().apply { it.lines.forEach { line -> put(JSONObject().put("description", line.description).put("amountCents", line.amountCents)) } }) })
-    fun saveExpenses(values: List<Expense>) = write("expenses", values.map(::expenseToJson))
-    fun saveProjects(values: List<Project>) = write("projects", values.map(::projectToJson))
-    fun saveTimeEntries(values: List<TimeEntry>) = write("time_entries", values.map(::timeEntryToJson))
+    fun expenses(): List<Expense> = store.read(expenseList)
+    fun projects(): List<Project> = store.read(projectList)
+    fun timeEntries(): List<TimeEntry> = store.read(timeEntryList)
+    fun expensePayments(): List<ExpensePayment> = store.read(expensePaymentList)
+    fun bankTransactions(): List<BankTransaction> = store.read(bankTransactionList)
+    fun bankAccounts(): List<BankAccountSummary> = store.read(bankAccountList)
+    fun bankSecurities(): List<BankSecurityPosition> = store.read(bankSecurityList)
 
-    fun deleteProject(projectId: String) {
-        check(prefs.putStrings(mapOf(
-            "projects" to JSONArray(projects().withoutProject(projectId).map(::projectToJson)).toString(),
-            "time_entries" to JSONArray(timeEntries().filterNot { it.projectId == projectId }.map(::timeEntryToJson)).toString(),
-            "invoices" to JSONArray(invoices().map { if (it.projectId == projectId) it.copy(projectId = null) else it }.map(::invoiceToJson)).toString(),
-            "expenses" to JSONArray(expenses().map { if (it.projectId == projectId) it.copy(projectId = null) else it }.map(::expenseToJson)).toString()
-        ))) { "Das Projekt konnte nicht gelöscht werden." }
+    fun saveInvoices(values: List<Invoice>) = write(invoiceList, values)
+    fun saveInvoicePayments(values: List<InvoicePayment>) = write(invoicePaymentList, values)
+    fun saveOffers(values: List<Offer>) = write(offerList, values)
+    fun saveExpenses(values: List<Expense>) = write(expenseList, values)
+    fun saveProjects(values: List<Project>) = write(projectList, values)
+    fun saveTimeEntries(values: List<TimeEntry>) = write(timeEntryList, values)
+
+    fun deleteProject(projectId: String) = synchronized(store) {
+        store.save(
+            projectList.with(projects().withoutProject(projectId)),
+            timeEntryList.with(timeEntries().filterNot { it.projectId == projectId }),
+            invoiceList.with(invoices().map { if (it.projectId == projectId) it.copy(projectId = null) else it }),
+            expenseList.with(expenses().map { if (it.projectId == projectId) it.copy(projectId = null) else it })
+        )
     }
-    fun saveExpensePayments(values: List<ExpensePayment>) = write("expense_payments", values.map(::expensePaymentToJson))
-    fun saveBankTransactions(values: List<BankTransaction>) = write("bank_transactions", values.map(::bankTransactionToJson))
-    fun saveBankAccounts(values: List<BankAccountSummary>) = write("bank_accounts", values.map(::bankAccountToJson))
-    fun saveBankSecurities(values: List<BankSecurityPosition>) = write("bank_securities", values.map(::bankSecurityToJson))
+    fun saveExpensePayments(values: List<ExpensePayment>) = write(expensePaymentList, values)
+    fun saveBankTransactions(values: List<BankTransaction>) = write(bankTransactionList, values)
+    fun saveBankAccounts(values: List<BankAccountSummary>) = write(bankAccountList, values)
+    fun saveBankSecurities(values: List<BankSecurityPosition>) = write(bankSecurityList, values)
 
-    fun updateBankTransactionClassification(transactionId: String, classification: String) {
+    fun updateBankTransactionClassification(transactionId: String, classification: String) = synchronized(store) {
         val current = bankTransactions()
         val transaction = current.firstOrNull { it.id == transactionId } ?: error("Der Bankumsatz ist nicht mehr vorhanden.")
         val updated = current.map { if (it.id == transactionId) classifyBankTransaction(transaction, classification) else it }
-        check(prefs.putStrings(mapOf("bank_transactions" to JSONArray(updated.map(::bankTransactionToJson)).toString()))) {
-            "Die Kennzeichnung des Bankumsatzes konnte nicht gespeichert werden."
-        }
+        store.save(bankTransactionList.with(updated))
     }
 
-    fun deleteUnmatchedBankTransaction(transactionId: String) {
+    fun deleteUnmatchedBankTransaction(transactionId: String) = synchronized(store) {
         val current = bankTransactions()
         val transaction = current.firstOrNull { it.id == transactionId } ?: error("Der Bankumsatz ist nicht mehr vorhanden.")
         require(transaction.matchedInvoiceId == null && transaction.matchedExpenseId == null) {
             "Ein abgeglichener Bankumsatz kann nicht gelöscht werden. Entferne zuerst die Zuordnung."
         }
-        check(prefs.putString("bank_transactions", JSONArray(current.filterNot { it.id == transactionId }.map(::bankTransactionToJson)).toString())) {
-            "Bankumsatz konnte nicht gelöscht werden."
-        }
+        store.save(bankTransactionList.with(current.filterNot { it.id == transactionId }))
     }
 
     fun recordInvoicePayment(
@@ -620,7 +641,7 @@ class LocalData(context: Context) {
         date: LocalDate = LocalDate.now(),
         source: String = "Manuell",
         bankTransactionId: String? = null
-    ): Invoice {
+    ): Invoice = synchronized(store) {
         val currentInvoices = invoices()
         val invoice = currentInvoices.firstOrNull { it.id == invoiceId } ?: error("Die Rechnung ist nicht mehr vorhanden.")
         val currentPayments = invoicePayments()
@@ -629,9 +650,9 @@ class LocalData(context: Context) {
         }
         val recorded = de.kontoklar.app.recordInvoicePayment(invoice, amountCents, date, source, bankTransactionId)
         val updatedInvoices = currentInvoices.upsertInvoice(recorded.invoice)
-        val values = mutableMapOf(
-            "invoices" to JSONArray(updatedInvoices.map(::invoiceToJson)).toString(),
-            "invoice_payments" to JSONArray((currentPayments + recorded.payment).map(::invoicePaymentToJson)).toString()
+        val values = mutableListOf<ListChange<*>>(
+            invoiceList.with(updatedInvoices),
+            invoicePaymentList.with(currentPayments + recorded.payment)
         )
         if (bankTransactionId != null) {
             val transactions = bankTransactions()
@@ -643,10 +664,10 @@ class LocalData(context: Context) {
                 "Der Bankumsatz ist bereits einer anderen Buchung zugeordnet."
             }
             val updatedTransactions = transactions.map { if (it.id == bankTransactionId) it.copy(matchedInvoiceId = invoiceId, userClassification = "") else it }
-            values["bank_transactions"] = JSONArray(updatedTransactions.map(::bankTransactionToJson)).toString()
+            values += bankTransactionList.with(updatedTransactions)
         }
-        check(prefs.putStrings(values)) { "Rechnung und Zahlungseingang konnten nicht dauerhaft gespeichert werden." }
-        return recorded.invoice
+        store.save(*values.toTypedArray())
+        recorded.invoice
     }
 
     fun recordExpensePayment(
@@ -655,14 +676,14 @@ class LocalData(context: Context) {
         date: LocalDate = LocalDate.now(),
         source: String = "Manuell",
         bankTransactionId: String? = null
-    ): ExpensePayment {
+    ): ExpensePayment = synchronized(store) {
         val expense = expenses().firstOrNull { it.id == expenseId } ?: error("Die Ausgabe ist nicht mehr vorhanden.")
         val currentPayments = expensePayments()
         if (bankTransactionId != null) require(currentPayments.none { it.bankTransactionId == bankTransactionId }) {
             "Dieser Kontoauszug wurde bereits als Ausgabezahlung erfasst."
         }
         val recorded = de.kontoklar.app.recordExpensePayment(expense, currentPayments, amountCents, date, source, bankTransactionId)
-        val values = mutableMapOf("expense_payments" to JSONArray((currentPayments + recorded).map(::expensePaymentToJson)).toString())
+        val values = mutableListOf<ListChange<*>>(expensePaymentList.with(currentPayments + recorded))
         if (bankTransactionId != null) {
             val transactions = bankTransactions()
             val transaction = transactions.firstOrNull { it.id == bankTransactionId } ?: error("Der Bankumsatz ist nicht mehr vorhanden.")
@@ -673,70 +694,66 @@ class LocalData(context: Context) {
                 "Der Bankumsatz ist bereits einer anderen Buchung zugeordnet."
             }
             val updatedTransactions = transactions.map { if (it.id == bankTransactionId) it.copy(matchedExpenseId = expenseId, userClassification = "") else it }
-            values["bank_transactions"] = JSONArray(updatedTransactions.map(::bankTransactionToJson)).toString()
+            values += bankTransactionList.with(updatedTransactions)
         }
-        check(prefs.putStrings(values)) { "Ausgabe und Zahlung konnten nicht dauerhaft gespeichert werden." }
-        return recorded
+        store.save(*values.toTypedArray())
+        recorded
     }
 
-    fun deleteExpensePayment(paymentId: String) {
+    fun deleteExpensePayment(paymentId: String) = synchronized(store) {
         val payments = expensePayments()
         val payment = payments.firstOrNull { it.id == paymentId } ?: error("Die Auszahlung ist nicht mehr vorhanden.")
-        val values = mutableMapOf("expense_payments" to JSONArray(payments.filterNot { it.id == paymentId }.map(::expensePaymentToJson)).toString())
+        val values = mutableListOf<ListChange<*>>(expensePaymentList.with(payments.filterNot { it.id == paymentId }))
         payment.bankTransactionId?.let { transactionId ->
             val transactions = bankTransactions()
             val transaction = transactions.firstOrNull { it.id == transactionId } ?: error("Der verknüpfte Bankumsatz ist nicht mehr vorhanden.")
             if (transaction.matchedExpenseId == payment.expenseId) {
-                values["bank_transactions"] = JSONArray(transactions.map { if (it.id == transactionId) it.copy(matchedExpenseId = null) else it }.map(::bankTransactionToJson)).toString()
+                values += bankTransactionList.with(transactions.map { if (it.id == transactionId) it.copy(matchedExpenseId = null) else it })
             }
         }
-        check(prefs.putStrings(values)) { "Auszahlung und Bankzuordnung konnten nicht gemeinsam entfernt werden." }
+        store.save(*values.toTypedArray())
     }
 
-    fun migrateMatchedExpensePayments(): Int {
+    fun migrateMatchedExpensePayments(): Int = synchronized(store) {
         val payments = expensePayments()
         val migrated = recoverMatchedBankExpensePayments(expenses(), payments, bankTransactions())
         if (migrated.isEmpty()) return 0
-        check(prefs.putStrings(mapOf("expense_payments" to JSONArray((payments + migrated).map(::expensePaymentToJson)).toString()))) {
-            "Historische Bankabbuchungen konnten nicht als Ausgabezahlungen übernommen werden."
-        }
-        return migrated.size
+        store.save(expensePaymentList.with(payments + migrated))
+        migrated.size
     }
 
-    fun deleteExpense(expenseId: String) {
+    fun deleteExpense(expenseId: String) = synchronized(store) {
         val current = expenses()
         require(current.any { it.id == expenseId }) { "Die Ausgabe ist nicht mehr vorhanden." }
-        val values = mutableMapOf(
-            "expenses" to JSONArray(current.filterNot { it.id == expenseId }.map(::expenseToJson)).toString(),
-            "expense_payments" to JSONArray(expensePayments().filterNot { it.expenseId == expenseId }.map(::expensePaymentToJson)).toString()
+        val values = mutableListOf<ListChange<*>>(
+            expenseList.with(current.filterNot { it.id == expenseId }),
+            expensePaymentList.with(expensePayments().filterNot { it.expenseId == expenseId })
         )
         val transactions = bankTransactions()
         val updatedTransactions = transactions.map { if (it.matchedExpenseId == expenseId) it.copy(matchedExpenseId = null) else it }
-        if (updatedTransactions != transactions) values["bank_transactions"] = JSONArray(updatedTransactions.map(::bankTransactionToJson)).toString()
-        check(prefs.putStrings(values)) { "Ausgabe und zugehörige Zahlungszuordnungen konnten nicht gemeinsam gelöscht werden." }
+        if (updatedTransactions != transactions) values += bankTransactionList.with(updatedTransactions)
+        store.save(*values.toTypedArray())
     }
 
-    fun migrateMatchedInvoicePayments(): Int {
+    fun migrateMatchedInvoicePayments(): Int = synchronized(store) {
         val payments = invoicePayments()
         val migrated = recoverMatchedBankPayments(invoices(), payments, bankTransactions())
         if (migrated.isEmpty()) return 0
-        check(prefs.putStrings(mapOf("invoice_payments" to JSONArray((payments + migrated).map(::invoicePaymentToJson)).toString()))) {
-            "Historische Bankzahlungen konnten nicht übernommen werden."
-        }
-        return migrated.size
+        store.save(invoicePaymentList.with(payments + migrated))
+        migrated.size
     }
-    fun customers(): List<Customer> = read("customers") { Customer(id = it.optString("id", UUID.randomUUID().toString()), name = it.optString("name"), email = it.optString("email"), street = it.optString("street"), postalCode = it.optString("postalCode"), city = it.optString("city"), taxNumber = it.optString("taxNumber")) }
-    fun saveCustomers(values: List<Customer>) = write("customers", values.map { JSONObject().put("id", it.id).put("name", it.name).put("email", it.email).put("street", it.street).put("postalCode", it.postalCode).put("city", it.city).put("taxNumber", it.taxNumber) })
-    fun products(): List<Product> = read("products", ::productFromJson)
-    fun saveProducts(values: List<Product>) = write("products", values.map { JSONObject().put("id", it.id).put("name", it.name).put("description", it.description).put("unitPriceCents", it.unitPriceCents) })
-    fun taxDeadlines(): List<TaxDeadline> = read("tax_deadlines", ::taxDeadlineFromJson)
-    fun saveTaxDeadlines(values: List<TaxDeadline>) = write("tax_deadlines", values.map { JSONObject().put("id", it.id).put("title", it.title).put("dueDate", it.dueDate).put("note", it.note).put("completed", it.completed) })
-    fun recurringInvoicePlans(): List<RecurringInvoicePlan> = read("recurring_invoices", ::recurringInvoicePlanFromJson)
-    fun saveRecurringInvoicePlans(values: List<RecurringInvoicePlan>) = write("recurring_invoices", values.map(::recurringInvoicePlanToJson))
-    fun recurringExpensePlans(): List<RecurringExpensePlan> = read("recurring_expenses", ::recurringExpensePlanFromJson)
-    fun saveRecurringExpensePlans(values: List<RecurringExpensePlan>) = write("recurring_expenses", values.map(::recurringExpensePlanToJson))
+    fun customers(): List<Customer> = store.read(customerList)
+    fun saveCustomers(values: List<Customer>) = write(customerList, values)
+    fun products(): List<Product> = store.read(productList)
+    fun saveProducts(values: List<Product>) = write(productList, values)
+    fun taxDeadlines(): List<TaxDeadline> = store.read(taxDeadlineList)
+    fun saveTaxDeadlines(values: List<TaxDeadline>) = write(taxDeadlineList, values)
+    fun recurringInvoicePlans(): List<RecurringInvoicePlan> = store.read(recurringInvoiceList)
+    fun saveRecurringInvoicePlans(values: List<RecurringInvoicePlan>) = write(recurringInvoiceList, values)
+    fun recurringExpensePlans(): List<RecurringExpensePlan> = store.read(recurringExpenseList)
+    fun saveRecurringExpensePlans(values: List<RecurringExpensePlan>) = write(recurringExpenseList, values)
 
-    fun generateNextRecurringExpense(planId: String, today: LocalDate = LocalDate.now()): Expense {
+    fun generateNextRecurringExpense(planId: String, today: LocalDate = LocalDate.now()): Expense = synchronized(store) {
         val currentPlans = recurringExpensePlans()
         val plan = currentPlans.firstOrNull { it.id == planId } ?: error("Die Ausgabevorlage ist nicht mehr vorhanden.")
         require(plan.active) { "Diese Ausgabevorlage ist pausiert." }
@@ -745,14 +762,14 @@ class LocalData(context: Context) {
         val expense = recurringExpenseFromPlan(plan, scheduledDate)
         val updatedPlans = currentPlans.map { if (it.id == planId) it.copy(nextRunDate = nextRecurringExpenseDate(plan).toString()) else it }
         val updatedExpenses = expenses().upsertExpense(expense)
-        check(prefs.putStrings(mapOf(
-            "expenses" to JSONArray(updatedExpenses.map(::expenseToJson)).toString(),
-            "recurring_expenses" to JSONArray(updatedPlans.map(::recurringExpensePlanToJson)).toString()
-        ))) { "Ausgabe und Folgetermin konnten nicht dauerhaft gespeichert werden." }
-        return expense
+        store.save(
+            expenseList.with(updatedExpenses),
+            recurringExpenseList.with(updatedPlans)
+        )
+        expense
     }
 
-    fun generateNextRecurringInvoice(planId: String, today: LocalDate = LocalDate.now()): Invoice {
+    fun generateNextRecurringInvoice(planId: String, today: LocalDate = LocalDate.now()): Invoice = synchronized(store) {
         val currentPlans = recurringInvoicePlans()
         val plan = currentPlans.firstOrNull { it.id == planId } ?: error("Die Rechnungsvorlage ist nicht mehr vorhanden.")
         require(plan.active) { "Diese Rechnungsvorlage ist pausiert." }
@@ -765,21 +782,16 @@ class LocalData(context: Context) {
         val updatedPlan = plan.copy(nextRunDate = nextRecurringDate(scheduledDate, plan.intervalMonths, plan.anchorDay).toString())
         val updatedPlans = currentPlans.map { if (it.id == planId) updatedPlan else it }
         val updatedInvoices = currentInvoices.upsertInvoice(invoice)
-        check(prefs.putStrings(mapOf(
-            "invoices" to JSONArray(updatedInvoices.map(::invoiceToJson)).toString(),
-            "recurring_invoices" to JSONArray(updatedPlans.map(::recurringInvoicePlanToJson)).toString()
-        ))) { "Rechnungsentwurf und Folgetermin konnten nicht dauerhaft gespeichert werden." }
-        return invoice
+        store.save(
+            invoiceList.with(updatedInvoices),
+            recurringInvoiceList.with(updatedPlans)
+        )
+        invoice
     }
 
-    fun businessProfile(): BusinessProfile {
-        val json = prefs.getString("business_profile", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return BusinessProfile()
-        return businessProfileFromJson(json)
-    }
+    fun businessProfile(): BusinessProfile = store.read(profileList).firstOrNull() ?: BusinessProfile()
 
-    fun saveBusinessProfile(profile: BusinessProfile) {
-        prefs.putString("business_profile", businessProfileJson(profile).toString())
-    }
+    fun saveBusinessProfile(profile: BusinessProfile) = write(profileList, listOf(profile))
 
     private fun businessProfileJson(profile: BusinessProfile): JSONObject = JSONObject()
             .put("businessName", profile.businessName).put("street", profile.street)
@@ -810,20 +822,15 @@ class LocalData(context: Context) {
     fun nextOfferNumber(): String = nextOfferNumber(LocalDate.now().year, offers().map { it.number })
 
     /** Points expenses to moved receipt files. The change is on disk when this returns, so the old files can go. */
-    fun replaceReceiptUris(moved: Map<String, String>): List<Expense> {
+    fun replaceReceiptUris(moved: Map<String, String>): List<Expense> = synchronized(store) {
         val updated = expenses().map { expense -> moved[expense.receiptUri]?.let { expense.copy(receiptUri = it) } ?: expense }
-        check(prefs.putStrings(mapOf("expenses" to JSONArray(updated.map(::expenseToJson)).toString()))) {
-            "Die Ausgaben konnten nicht gespeichert werden."
-        }
-        return updated
+        store.save(expenseList.with(updated))
+        check(store.flush()) { "Die Ausgaben konnten nicht gespeichert werden." }
+        updated
     }
 
-    private fun <T> read(key: String, decode: (JSONObject) -> T): List<T> {
-        return decodeArray(storedArray(key), decode)
-    }
-
-    private fun write(key: String, values: List<JSONObject>) {
-        prefs.putString(key, JSONArray(values).toString())
+    private fun <T> write(list: StoredList<T>, values: List<T>) {
+        store.save(list.with(values))
     }
 }
 
@@ -832,7 +839,8 @@ private val LIST_NAMES = mapOf(
     "expenses" to "Ausgaben", "expense_payments" to "Auszahlungen", "bank_transactions" to "Bankbuchungen",
     "bank_accounts" to "Bankkonten", "bank_securities" to "Wertpapiere", "customers" to "Kunden", "products" to "Produkte",
     "tax_deadlines" to "Steuertermine", "recurring_invoices" to "Wiederkehrende Rechnungen",
-    "recurring_expenses" to "Wiederkehrende Ausgaben", "projects" to "Projekte", "time_entries" to "Arbeitszeiten"
+    "recurring_expenses" to "Wiederkehrende Ausgaben", "projects" to "Projekte", "time_entries" to "Arbeitszeiten",
+    "business_profile" to "Unternehmensprofil"
 )
 
 private fun validIsoDate(value: String): Boolean = runCatching { LocalDate.parse(value) }.isSuccess

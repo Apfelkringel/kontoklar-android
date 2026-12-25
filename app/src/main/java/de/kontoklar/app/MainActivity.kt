@@ -74,6 +74,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumeVersion++
     }
+
+    override fun onStop() {
+        super.onStop()
+        // Android may end the app from here on.
+        LocalData(this).flush()
+    }
 }
 
 /** The first five are always in the navigation. Taxes open from the menu. */
@@ -807,6 +813,7 @@ private fun KontoKlarApp() {
             onDelete = { documentsOpen = false; deleteDataConfirmationOpen = true }
         )
         DamagedListsNotice(store)
+        UnsavedChangesNotice(store)
         if (deleteDataConfirmationOpen) AlertDialog(
             onDismissRequest = { deleteDataConfirmationOpen = false },
             title = { Text("Alle lokalen Daten löschen?", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) },

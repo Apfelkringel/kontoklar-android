@@ -40,6 +40,7 @@ class LargeLocalDataTest {
     }
 
     @After fun tearDown() {
+        LocalData(context).flush()
         targetContext.deleteSharedPreferences(preferencesName)
         receipts.forEach(File::delete)
     }
@@ -178,6 +179,7 @@ class LargeLocalDataTest {
 
     /** Up to Android 9 the old way damages the value by itself, elsewhere one changed byte stands in for it. */
     private fun storeDamaged(list: String): String {
+        LocalData(context).flush()
         val bytes = Base64.getDecoder().decode(encryptLikeVersion088("[${text(200_000)}]"))
         if (Build.VERSION.SDK_INT >= 29) bytes[bytes.size / 2] = (bytes[bytes.size / 2].toInt() xor 1).toByte()
         val value = "KKENC1:" + Base64.getEncoder().encodeToString(bytes)

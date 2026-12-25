@@ -1,6 +1,7 @@
 package de.kontoklar.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.ByteArrayOutputStream
@@ -17,7 +18,7 @@ import javax.crypto.spec.GCMParameterSpec
 internal class DamagedLocalDataException(val storedValue: String, cause: Throwable) : IllegalStateException("Lokale Daten konnten nicht entschlüsselt werden.", cause)
 
 internal class SecureLocalPreferences(context: Context) {
-    private val preferences = context.getSharedPreferences("kontoklar_data_v1", Context.MODE_PRIVATE)
+    val preferences: SharedPreferences = context.getSharedPreferences("kontoklar_data_v1", Context.MODE_PRIVATE)
 
     init {
         migratePlaintext()

@@ -28,6 +28,7 @@ class DamagedListsNoticeTest {
             LocalData(context).apply {
                 clearAllLocalData()
                 saveInvoices(listOf(Invoice(number = "RE-0001", customer = "Café Beispiel", description = "Speisekarte", amountCents = 47_600, vatRatePercent = 19, status = "Versendet")))
+                flush()
             }
             val preferences = context.getSharedPreferences("kontoklar_data_v1", Context.MODE_PRIVATE)
             val invoices = preferences.getString("invoices", null)!!

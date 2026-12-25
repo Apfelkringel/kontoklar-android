@@ -1,9 +1,7 @@
 package de.kontoklar.app
 
 import android.content.Context
-import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -34,13 +32,7 @@ class BankPortfolioPersistenceTest {
     }
 
     @Test fun balancesAndPositionsSurviveEncryptedLocalBackupRestore() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val targetContext = instrumentation.targetContext
-        val isolatedPreferencesName = "kontoklar_bank_portfolio_instrumentation_test"
-        val context = object : ContextWrapper(instrumentation.context) {
-            override fun getSharedPreferences(name: String, mode: Int) =
-                targetContext.getSharedPreferences(isolatedPreferencesName, mode)
-        }
+        val context = isolatedContext("kontoklar_bank_portfolio_instrumentation_test")
         val store = LocalData(context)
         val accounts = listOf(
             BankAccountSummary("live:account-1", "connection-1", "Test Giro", "Checking", "EUR", 123456, "2026-09-16"),
@@ -63,6 +55,7 @@ class BankPortfolioPersistenceTest {
             store.saveBankAccounts(accounts)
             store.saveBankSecurities(positions)
             store.saveBankTransactions(transactions)
+            store.flush()
 
             val rawPreferences = context.getSharedPreferences("kontoklar_data_v1", Context.MODE_PRIVATE)
             assertTrue(rawPreferences.getString("bank_accounts", "")!!.startsWith("KKENC1:"))
@@ -90,7 +83,7 @@ class BankPortfolioPersistenceTest {
             assertEquals(accounts, store.bankAccounts())
             assertEquals(positions, store.bankSecurities())
         } finally {
-            targetContext.deleteSharedPreferences(isolatedPreferencesName)
+            store.clearAllLocalData()
         }
     }
 }

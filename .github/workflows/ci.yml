@@ -83,7 +83,7 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=de.kontoklar.app.LargeLocalDataTest,de.kontoklar.app.DamagedListsNoticeTest
+          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=de.kontoklar.app.LargeLocalDataTest,de.kontoklar.app.DamagedListsNoticeTest,de.kontoklar.app.LocalStoreTest
 
   banking-api:
     runs-on: ubuntu-latest

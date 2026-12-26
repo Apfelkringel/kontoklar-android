@@ -2,6 +2,17 @@
 
 Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgestellt; die App lädt Updates direkt aus dem öffentlichen GitHub-Release und verifiziert SHA-256, Paket-ID, Versionscode und Signaturzertifikat, bevor sie Android den Paketinstaller anzeigt.
 
+## v0.89.0 – 26.12.2026
+
+- Buchungen zuordnen und kennzeichnen geht ohne Warten, auch mit vielen Daten. Die App speichert direkt danach im Hintergrund und meldet sich, wenn das nicht klappt.
+- Große Listen und verschlüsselte Belege bleiben auf jeder Android-Version lesbar. Unter Android 8 und 9 konnten Listen ab etwa 128 KB beim Speichern kaputtgehen. Kann eine Liste nicht mehr gelesen werden, startet die App trotzdem, bewahrt sie auf und nennt sie.
+- Belege öffnen sich sofort, und Sicherungen mit vielen Belegen sind in Sekunden statt Minuten eingespielt.
+- Mit vielen Daten sind Start, Bankseite, lange Auswahllisten und Vorschläge für Rechnungen deutlich schneller.
+- Kontoauszüge als CSV, Excel und lange PDF-Dateien werden schneller gelesen.
+- Ein abgebrochener Download eines Updates geht dort weiter, wo er aufgehört hat.
+- Mit mehr als 500 offenen Rechnungen oder Steuerterminen stürzt die App nicht mehr ab. Sie plant die nächsten Erinnerungen und holt die späteren nach.
+- Version 106 / 0.89.0.
+
 ## v0.88.0 – 24.12.2026
 
 - Updates lassen sich in der App laden. Bisher brach jeder Download mit einer Fehlermeldung ab.

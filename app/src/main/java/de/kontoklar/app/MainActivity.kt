@@ -18,12 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -864,9 +859,9 @@ private fun KontoKlarApp() {
             onDismissRequest = { backupPasswordDialog = false; backupPassword = "" },
             title = { Text(if (backupPasswordForRestore) "Sicherungspasswort" else "Sicherung verschlüsseln") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.Near)) {
                     Text(if (backupPasswordForRestore) "Gib das Passwort ein, mit dem die Sicherung erstellt wurde. Bei einer älteren, unverschlüsselten ZIP-Datei lasse das Feld leer." else "Wähle ein Passwort mit mindestens 12 Zeichen. Ohne dieses Passwort lässt sich die Sicherung nicht wiederherstellen.")
-                    OutlinedTextField(backupPassword, { backupPassword = it }, label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(backupPassword, { backupPassword = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Passwort") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                 }
             },
             confirmButton = {
@@ -1167,7 +1162,7 @@ private fun KontoKlarApp() {
 @Composable
 private fun Header(title: String, profile: BusinessProfile, onOpenProfile: () -> Unit) {
     val displayName = profile.contactName.ifBlank { profile.businessName }.ifBlank { "KontoKlar" }
-    Row(Modifier.fillMaxWidth().background(Canvas).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(Canvas).padding(horizontal = Space.Page, vertical = Space.Block), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(displayName, color = Muted, fontSize = 12.sp, maxLines = 1)
             Text(title, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -1185,13 +1180,19 @@ private fun SupportDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("Hilfe & Support", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Daten & Synchronisierung", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Rechnungen, Ausgaben, Kunden und Bankimporte werden lokal auf diesem Gerät gespeichert. Für den Gerätewechsel kannst du unter Mehr → Datensicherung eine verschlüsselte Sicherung erstellen. Das Sicherungspasswort ist nicht wiederherstellbar.", color = Muted, fontSize = 13.sp)
-                Text("App aktualisieren", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Unter Mehr siehst du, ob es eine neuere Version gibt. KontoKlar prüft den Download auf Echtheit, danach installiert ihn Android.", color = Muted, fontSize = 13.sp)
-                Text("Rechnungen & Steuern", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("PDF- und Steuerfunktionen sind Arbeitswerkzeuge. Prüfe Pflichtangaben, Fristen und E-Rechnungen selbst oder mit fachlicher Unterstützung. Der Fristenplaner leitet keine gesetzlichen Termine ab.", color = Muted, fontSize = 13.sp)
+            FormColumn {
+                Group {
+                    Text("Daten & Synchronisierung", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Rechnungen, Ausgaben, Kunden und Bankimporte werden lokal auf diesem Gerät gespeichert. Für den Gerätewechsel kannst du unter Mehr → Datensicherung eine verschlüsselte Sicherung erstellen. Das Sicherungspasswort ist nicht wiederherstellbar.", color = Muted, fontSize = 13.sp)
+                }
+                Group {
+                    Text("App aktualisieren", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Unter Mehr siehst du, ob es eine neuere Version gibt. KontoKlar prüft den Download auf Echtheit, danach installiert ihn Android.", color = Muted, fontSize = 13.sp)
+                }
+                Group {
+                    Text("Rechnungen & Steuern", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("PDF- und Steuerfunktionen sind Arbeitswerkzeuge. Prüfe Pflichtangaben, Fristen und E-Rechnungen selbst oder mit fachlicher Unterstützung. Der Fristenplaner leitet keine gesetzlichen Termine ab.", color = Muted, fontSize = 13.sp)
+                }
                 Text("Wenn du Unterstützung anfragst, teile nur Informationen, die du selbst freigeben möchtest. Die Diagnose unten enthält keine Buchungen, Belege oder Unternehmensdaten.", color = Muted, fontSize = 12.sp)
                 Button(onClick = {
                     val diagnostic = "KontoKlar Android ${BuildConfig.VERSION_NAME} · Android API ${Build.VERSION.SDK_INT}\nKeine Buchungs- oder Profildaten enthalten."
@@ -1201,13 +1202,12 @@ private fun SupportDialog(onDismiss: () -> Unit) {
                         putExtra(Intent.EXTRA_TEXT, diagnostic)
                     }
                     context.startActivity(Intent.createChooser(share, "Support-Information teilen"))
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Forest)) {
-                    Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Unpersönliche Diagnose teilen")
+                }, modifier = Modifier.fillMaxWidth()) {
+                    ButtonLabel(Icons.Default.Share, "Unpersönliche Diagnose teilen")
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Paper
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } }
     )
 }
 
@@ -1228,25 +1228,24 @@ private fun DataManagementDialog(
         onDismissRequest = onDismiss,
         title = { Text("Datensicherung", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FormColumn {
                 Text("Erstelle eine passwortgeschützte Sicherung mit Rechnungen und datierten Zahlungseingängen, Angeboten, wiederkehrenden Rechnungs- und Ausgabevorlagen, Kunden, Ausgaben, importierten Bankumsätzen, Profilangaben und Belegen. Die Verschlüsselung schützt die Datei auch außerhalb dieses Geräts. Bewahre das Passwort sicher auf – es kann nicht wiederhergestellt werden. Ältere unverschlüsselte ZIP-Sicherungen lassen sich weiterhin importieren.", color = Muted, fontSize = 13.sp)
-                Button(onClick = onExport, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Forest)) {
-                    Icon(Icons.Default.Backup, null); Spacer(Modifier.width(8.dp)); Text(actionExport)
+                Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
+                    ButtonLabel(Icons.Default.Backup, actionExport)
                 }
                 OutlinedButton(onClick = onDriveExport, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.CloudUpload, null); Spacer(Modifier.width(8.dp)); Text(actionDriveBackup)
+                    ButtonLabel(Icons.Default.CloudUpload, actionDriveBackup)
                 }
                 OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(actionRestore)
+                    ButtonLabel(Icons.Default.Restore, actionRestore)
                 }
                 OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Icon(Icons.Default.DeleteForever, null); Spacer(Modifier.width(8.dp)); Text(actionDeleteAll)
+                    ButtonLabel(Icons.Default.DeleteForever, actionDeleteAll)
                 }
                 Text("Eine Wiederherstellung ersetzt den aktuellen lokalen Datenbestand erst nach deiner Bestätigung.", color = Muted, fontSize = 12.sp)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(actionClose, color = Forest) } },
-        containerColor = Paper
+        confirmButton = { TextButton(onClick = onDismiss) { Text(actionClose) } }
     )
 }
 
@@ -1271,12 +1270,14 @@ private fun InvoiceDetailsDialog(
         onDismissRequest = onDismiss,
         title = { Text(invoice.number.ifBlank { "Rechnung" }, color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(invoice.customer, color = Ink, fontWeight = FontWeight.SemiBold)
-                invoiceLines(invoice).forEachIndexed { index, line -> Text("${index + 1}. ${line.description} · ${formatEuro(line.amountCents)}", color = Muted) }
-                Text("Betrag: ${formatEuro(invoice.amountCents)}", color = Ink)
-                if (invoice.status != "Entwurf") Text("Erhalten: ${formatEuro((invoice.amountCents - invoiceOutstandingCents(invoice)).coerceAtLeast(0))} · Restbetrag: ${formatEuro(invoiceOutstandingCents(invoice))}", color = Ink, fontWeight = FontWeight.Medium)
-                if (invoice.status != "Entwurf") {
+            FormColumn {
+                Group {
+                    Text(invoice.customer, color = Ink, fontWeight = FontWeight.SemiBold)
+                    invoiceLines(invoice).forEachIndexed { index, line -> Text("${index + 1}. ${line.description} · ${formatEuro(line.amountCents)}", color = Muted) }
+                    Text("Betrag: ${formatEuro(invoice.amountCents)}", color = Ink)
+                    if (invoice.status != "Entwurf") Text("Erhalten: ${formatEuro((invoice.amountCents - invoiceOutstandingCents(invoice)).coerceAtLeast(0))} · Restbetrag: ${formatEuro(invoiceOutstandingCents(invoice))}", color = Ink, fontWeight = FontWeight.Medium)
+                }
+                if (invoice.status != "Entwurf") Group {
                     val loggedPaymentCents = payments.sumOf(InvoicePayment::amountCents)
                     Text("Zahlungseingänge", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     payments.sortedBy(InvoicePayment::date).forEach { payment ->
@@ -1286,17 +1287,21 @@ private fun InvoiceDetailsDialog(
                     if (legacyPaidCents > 0L) Text("Altbestand: ${formatEuro(legacyPaidCents)} bereits als bezahlt gespeichert, aber ohne historisches Zahlungsdatum.", color = Muted, fontSize = 12.sp)
                     else if (payments.isEmpty()) Text("Noch keine Zahlungseingänge erfasst.", color = Muted, fontSize = 12.sp)
                 }
-                invoice.vatRatePercent?.let { rate ->
-                    val amounts = invoiceTaxBreakdown(invoice, rate)
-                    Text("USt.-Satz bei Erstellung: $rate % · Netto ${formatEuro(amounts.netCents)} · USt. ${formatEuro(amounts.vatCents)}", color = Muted, fontSize = 12.sp)
-                } ?: Text("Kein Steuersatz-Snapshot (Altbestand)", color = Muted, fontSize = 12.sp)
-                Text("Datum: ${formatDate(invoice.date)} · fällig: ${formatDate(invoice.dueDate)}", color = Muted, fontSize = 12.sp)
-                Text("Status: ${invoice.status}", color = Forest, fontWeight = FontWeight.SemiBold)
+                Group {
+                    invoice.vatRatePercent?.let { rate ->
+                        val amounts = invoiceTaxBreakdown(invoice, rate)
+                        Text("USt.-Satz bei Erstellung: $rate % · Netto ${formatEuro(amounts.netCents)} · USt. ${formatEuro(amounts.vatCents)}", color = Muted, fontSize = 12.sp)
+                    } ?: Text("Kein Steuersatz-Snapshot (Altbestand)", color = Muted, fontSize = 12.sp)
+                    Text("Datum: ${formatDate(invoice.date)} · fällig: ${formatDate(invoice.dueDate)}", color = Muted, fontSize = 12.sp)
+                    Text("Status: ${invoice.status}", color = Forest, fontWeight = FontWeight.SemiBold)
+                }
                 if (invoice.status == "Entwurf") {
-                    Button(onClick = { onStatusChange("Versendet") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Text("Als versendet markieren") }
-                    Text("Nach der Fälligkeit kann KontoKlar einmalig eine lokale Zahlungserinnerung anzeigen. Android-Mitteilungen müssen dafür erlaubt sein.", color = Muted, fontSize = 12.sp)
+                    Group {
+                        Button(onClick = { onStatusChange("Versendet") }, modifier = Modifier.fillMaxWidth()) { Text("Als versendet markieren") }
+                        Text("Nach der Fälligkeit kann KontoKlar einmalig eine lokale Zahlungserinnerung anzeigen. Android-Mitteilungen müssen dafür erlaubt sein.", color = Muted, fontSize = 12.sp)
+                    }
                     OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Edit, null); Spacer(Modifier.width(8.dp)); Text("Entwurf bearbeiten")
+                        ButtonLabel(Icons.Default.Edit, "Entwurf bearbeiten")
                     }
                 } else if (invoice.status == "Versendet" || invoice.status == "Teilbezahlt") {
                     OutlinedTextField(
@@ -1313,35 +1318,40 @@ private fun InvoiceDetailsDialog(
                         val cents = parseEuroCents(paymentAmount)
                         if (cents == null || cents <= 0) paymentError = "Bitte einen gültigen positiven Betrag eingeben."
                         else onRegisterPayment(cents)
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Zahlung erfassen", color = Forest) }
-                    Button(onClick = { onStatusChange("Bezahlt") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Text(if (invoice.status == "Teilbezahlt") "Restbetrag manuell als bezahlt markieren" else "Als bezahlt markieren") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Zahlung erfassen") }
+                    Button(onClick = { onStatusChange("Bezahlt") }, modifier = Modifier.fillMaxWidth()) { Text(if (invoice.status == "Teilbezahlt") "Restbetrag manuell als bezahlt markieren" else "Als bezahlt markieren") }
                 }
                 if (paymentReminderEligible(invoice)) {
-                    OutlinedButton(onClick = onPaymentReminder, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Email, null); Spacer(Modifier.width(8.dp)); Text("Zahlungserinnerung per E-Mail vorbereiten")
+                    Group {
+                        OutlinedButton(onClick = onPaymentReminder, modifier = Modifier.fillMaxWidth()) {
+                            ButtonLabel(Icons.Default.Email, "Zahlungserinnerung per E-Mail vorbereiten")
+                        }
+                        Text("Öffnet eine bearbeitbare Nachricht in deiner E-Mail-App. KontoKlar versendet nichts automatisch.", color = Muted, fontSize = 12.sp)
                     }
-                    Text("Öffnet eine bearbeitbare Nachricht in deiner E-Mail-App. KontoKlar versendet nichts automatisch.", color = Muted, fontSize = 12.sp)
                 }
                 HorizontalDivider()
-                OutlinedButton(onClick = onSharePdf, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text(if (invoice.status == "Entwurf") "Entwurfs-PDF teilen" else "Finale Rechnung als PDF teilen")
+                Group {
+                    OutlinedButton(onClick = onSharePdf, modifier = Modifier.fillMaxWidth()) {
+                        ButtonLabel(Icons.Default.PictureAsPdf, if (invoice.status == "Entwurf") "Entwurfs-PDF teilen" else "Finale Rechnung als PDF teilen")
+                    }
+                    Text(if (invoice.status == "Entwurf") "Das PDF wird ausdrücklich als unvollständiger Entwurf gekennzeichnet." else "Für versendete Rechnungen wird ein finaler PDF-Stand mit Rechnungsnummer und gespeicherten Steuerdaten erzeugt.", color = Muted, fontSize = 12.sp)
                 }
-                Text(if (invoice.status == "Entwurf") "Das PDF wird ausdrücklich als unvollständiger Entwurf gekennzeichnet." else "Für versendete Rechnungen wird ein finaler PDF-Stand mit Rechnungsnummer und gespeicherten Steuerdaten erzeugt.", color = Muted, fontSize = 12.sp)
                 val xmlErrors = XRechnung.validationErrors(invoice, profile)
-                OutlinedButton(onClick = onExportXml, enabled = xmlErrors.isEmpty(), modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Code, null); Spacer(Modifier.width(8.dp)); Text("XRechnung-XML speichern")
+                Group {
+                    OutlinedButton(onClick = onExportXml, enabled = xmlErrors.isEmpty(), modifier = Modifier.fillMaxWidth()) {
+                        ButtonLabel(Icons.Default.Code, "XRechnung-XML speichern")
+                    }
+                    Text(if (xmlErrors.isEmpty()) "${invoiceLines(invoice).size} Position(en) · deutsches Inland · Regelsteuersatz" else "Noch offen für die XRechnung:\n${xmlErrors.joinToString("\n") { "• $it" }}", color = Muted, fontSize = 12.sp)
                 }
-                Text(if (xmlErrors.isEmpty()) "${invoiceLines(invoice).size} Position(en) · deutsches Inland · Regelsteuersatz" else "Noch offen für die XRechnung:\n${xmlErrors.joinToString("\n") { "• $it" }}", color = Muted, fontSize = 12.sp)
                 OutlinedButton(onClick = onDuplicate, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Als neuen Entwurf duplizieren")
+                    ButtonLabel(Icons.Default.ContentCopy, "Als neuen Entwurf duplizieren")
                 }
-                if (invoice.status == "Entwurf") TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text("Entwurf löschen", color = MaterialTheme.colorScheme.error)
+                if (invoice.status == "Entwurf") TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    ButtonLabel(Icons.Default.DeleteOutline, "Entwurf löschen")
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Paper
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } }
     )
 }
 
@@ -1378,7 +1388,7 @@ private fun ExpenseDetailsDialog(
         onDismissRequest = onDismiss,
         title = { Text(expense.merchant, color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            FormColumn {
                 Text("${expense.category} · ${formatDate(expense.date)}", color = Muted, fontSize = 12.sp)
                 Text(formatEuro(expense.amountCents), color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 Text("Erfasste Auszahlungen: ${formatEuro(paidCents)} · Restbetrag: ${formatEuro(outstandingCents)}", color = Forest, fontSize = 12.sp)
@@ -1413,7 +1423,7 @@ private fun ExpenseDetailsDialog(
                                 paymentDate = LocalDate.now().toString()
                             }
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Auszahlung erfassen", color = Forest) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Auszahlung erfassen") }
                 }
                 expense.inputVatCents?.let { vat ->
                     Text("USt. laut Beleg: ${formatEuro(vat)}", color = Forest, fontSize = 13.sp)
@@ -1422,22 +1432,21 @@ private fun ExpenseDetailsDialog(
                 if (expense.note.isNotBlank()) Text(expense.note, color = Muted)
                 if (!expense.receiptUri.isNullOrBlank()) {
                     OutlinedButton(onClick = onOpenReceipt, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.AttachFile, null); Spacer(Modifier.width(8.dp)); Text("Angehängten Beleg öffnen")
+                        ButtonLabel(Icons.Default.AttachFile, "Angehängten Beleg öffnen")
                     }
                 } else Text("Zu dieser Ausgabe ist kein Beleg angehängt.", color = Muted, fontSize = 12.sp)
                 OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Edit, null); Spacer(Modifier.width(8.dp)); Text("Ausgabe bearbeiten")
+                    ButtonLabel(Icons.Default.Edit, "Ausgabe bearbeiten")
                 }
                 OutlinedButton(onClick = onDuplicate, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Als neuen Eintrag duplizieren")
+                    ButtonLabel(Icons.Default.ContentCopy, "Als neuen Eintrag duplizieren")
                 }
-                TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text("Ausgabe löschen", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    ButtonLabel(Icons.Default.DeleteOutline, "Ausgabe löschen")
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Paper
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } }
     )
 }
 
@@ -1532,25 +1541,25 @@ private fun ActionDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FormColumn {
                 if (isProfile) {
                     Text("Diese Angaben bleiben auf diesem Gerät. Prüfe Pflichtangaben vor dem Versand deiner Rechnungen.", color = Muted, fontSize = 12.sp)
-                    OutlinedTextField(businessName, { businessName = it }, label = { Text("Name / Unternehmen") }, singleLine = true)
-                    OutlinedTextField(businessActivity, { businessActivity = it.take(120) }, label = { Text("Tätigkeitsbereich (eigene Angabe)") }, singleLine = true)
-                    OutlinedTextField(legalForm, { legalForm = it.take(80) }, label = { Text("Rechtsform (eigene Angabe)") }, singleLine = true)
-                    OutlinedTextField(businessEmail, { businessEmail = it }, label = { Text("Geschäftliche E-Mail für E-Rechnungen") }, singleLine = true)
-                    OutlinedTextField(contactName, { contactName = it }, label = { Text("Ansprechpartner für Rechnungen") }, singleLine = true)
-                    OutlinedTextField(contactPhone, { contactPhone = it }, label = { Text("Telefon des Ansprechpartners") }, singleLine = true)
-                    OutlinedTextField(street, { street = it }, label = { Text("Straße und Hausnummer") }, singleLine = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(businessName, { businessName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name / Unternehmen") }, singleLine = true)
+                    OutlinedTextField(businessActivity, { businessActivity = it.take(120) }, modifier = Modifier.fillMaxWidth(), label = { Text("Tätigkeitsbereich (eigene Angabe)") }, singleLine = true)
+                    OutlinedTextField(legalForm, { legalForm = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Rechtsform (eigene Angabe)") }, singleLine = true)
+                    OutlinedTextField(businessEmail, { businessEmail = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Geschäftliche E-Mail für E-Rechnungen") }, singleLine = true)
+                    OutlinedTextField(contactName, { contactName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ansprechpartner für Rechnungen") }, singleLine = true)
+                    OutlinedTextField(contactPhone, { contactPhone = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Telefon des Ansprechpartners") }, singleLine = true)
+                    OutlinedTextField(street, { street = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Straße und Hausnummer") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.Near)) {
                         OutlinedTextField(postalCode, { postalCode = it }, label = { Text("PLZ") }, modifier = Modifier.weight(1f), singleLine = true)
                         OutlinedTextField(city, { city = it }, label = { Text("Ort") }, modifier = Modifier.weight(2f), singleLine = true)
                     }
-                    OutlinedTextField(taxNumber, { taxNumber = it }, label = { Text("Steuernummer (optional)") }, singleLine = true)
-                    OutlinedTextField(vatId, { vatId = it }, label = { Text("USt-IdNr. (optional)") }, singleLine = true)
-                    OutlinedTextField(businessIban, { businessIban = it }, label = { Text("IBAN für Überweisungen") }, singleLine = true)
-                    OutlinedTextField(invoicePrefix, { invoicePrefix = it.take(12) }, label = { Text("Rechnungsnummer-Präfix") }, singleLine = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(taxNumber, { taxNumber = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Steuernummer (optional)") }, singleLine = true)
+                    OutlinedTextField(vatId, { vatId = it }, modifier = Modifier.fillMaxWidth(), label = { Text("USt-IdNr. (optional)") }, singleLine = true)
+                    OutlinedTextField(businessIban, { businessIban = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IBAN für Überweisungen") }, singleLine = true)
+                    OutlinedTextField(invoicePrefix, { invoicePrefix = it.take(12) }, modifier = Modifier.fillMaxWidth(), label = { Text("Rechnungsnummer-Präfix") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.Near)) {
                         OutlinedTextField(paymentTermsDays, { paymentTermsDays = it.filter(Char::isDigit).take(2) }, label = { Text("Zahlungsziel (Tage)") }, modifier = Modifier.weight(1f), singleLine = true)
                         OutlinedTextField(vatRatePercent, { vatRatePercent = it.filter(Char::isDigit).take(2) }, label = { Text("USt.-Satz (%)") }, modifier = Modifier.weight(1f), singleLine = true)
                     }
@@ -1559,7 +1568,7 @@ private fun ActionDialog(
                     if (projects.any { it.active }) {
                         Box {
                             OutlinedButton(onClick = { projectMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Default.Folder, null); Spacer(Modifier.width(8.dp)); Text(projects.firstOrNull { it.id == selectedProjectId }?.name ?: "Kein Projekt", modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
+                                Icon(Icons.Default.Folder, null); Spacer(Modifier.width(Space.Near)); Text(projects.firstOrNull { it.id == selectedProjectId }?.name ?: "Kein Projekt", modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
                             }
                             DropdownMenu(expanded = projectMenuExpanded, onDismissRequest = { projectMenuExpanded = false }) {
                                 MenuEntries(listOf<Project?>(null) + projects.filter { it.active }) { project -> DropdownMenuItem(text = { Text(project?.name ?: "Kein Projekt") }, onClick = { selectedProjectId = project?.id; projectMenuExpanded = false }) }
@@ -1599,7 +1608,7 @@ private fun ActionDialog(
                     }
                     if (products.isNotEmpty()) Box {
                         OutlinedButton(onClick = { productMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Inventory2, null); Spacer(Modifier.width(8.dp)); Text("Aus Produktkatalog übernehmen")
+                            ButtonLabel(Icons.Default.Inventory2, "Aus Produktkatalog übernehmen")
                         }
                         DropdownMenu(expanded = productMenuExpanded, onDismissRequest = { productMenuExpanded = false }) {
                             MenuEntries(products) { product ->
@@ -1618,8 +1627,8 @@ private fun ActionDialog(
                     }
                     Text("Rechnungspositionen · Bruttobetrag je Position", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     invoiceLineInputs.forEachIndexed { index, line ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Tight)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
                                 OutlinedTextField(line.description, { value -> invoiceLineInputs[index] = line.copy(description = value); error = null }, label = { Text("Position ${index + 1} · Leistung") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                 OutlinedTextField(line.amount, { value -> invoiceLineInputs[index] = line.copy(amount = value); error = null }, label = { Text("Betrag inkl. USt. (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard, modifier = Modifier.fillMaxWidth())
                             }
@@ -1630,7 +1639,7 @@ private fun ActionDialog(
                         if (invoiceLineInputs.size < 20) invoiceLineInputs.add(InvoiceLineInput("", ""))
                         error = null
                     }, modifier = Modifier.fillMaxWidth(), enabled = invoiceLineInputs.size < 20) {
-                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Position hinzufügen (${invoiceLineInputs.size}/20)")
+                        ButtonLabel(Icons.Default.Add, "Position hinzufügen (${invoiceLineInputs.size}/20)")
                     }
                     DateField(invoiceDate, { invoiceDate = it; error = null }, "Rechnungsdatum", Modifier.fillMaxWidth())
                     DateField(invoiceDueDate, { invoiceDueDate = it; error = null }, "Fällig am", Modifier.fillMaxWidth())
@@ -1641,16 +1650,16 @@ private fun ActionDialog(
                     if (projects.any { it.active }) {
                         Box {
                             OutlinedButton(onClick = { projectMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Default.Folder, null); Spacer(Modifier.width(8.dp)); Text(projects.firstOrNull { it.id == selectedProjectId }?.name ?: "Kein Projekt", modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
+                                Icon(Icons.Default.Folder, null); Spacer(Modifier.width(Space.Near)); Text(projects.firstOrNull { it.id == selectedProjectId }?.name ?: "Kein Projekt", modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
                             }
                             DropdownMenu(expanded = projectMenuExpanded, onDismissRequest = { projectMenuExpanded = false }) {
                                 MenuEntries(listOf<Project?>(null) + projects.filter { it.active }) { project -> DropdownMenuItem(text = { Text(project?.name ?: "Kein Projekt") }, onClick = { selectedProjectId = project?.id; projectMenuExpanded = false }) }
                             }
                         }
                     }
-                    OutlinedTextField(merchant, { merchant = it; error = null }, label = { Text("Händler / Lieferant") }, singleLine = true)
-                    OutlinedTextField(amount, { amount = it; error = null }, label = { Text("Betrag (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard)
-                    OutlinedTextField(inputVat, { inputVat = it; error = null }, label = { Text("Enthaltene Vorsteuer laut Beleg (€), optional") }, singleLine = true, keyboardOptions = MoneyKeyboard)
+                    OutlinedTextField(merchant, { merchant = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Händler / Lieferant") }, singleLine = true)
+                    OutlinedTextField(amount, { amount = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Betrag (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard)
+                    OutlinedTextField(inputVat, { inputVat = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Enthaltene Vorsteuer laut Beleg (€), optional") }, singleLine = true, keyboardOptions = MoneyKeyboard)
                     Text("Nur den auf dem Beleg ausgewiesenen Steuerbetrag eintragen. Leer lassen, wenn unbekannt.", color = Muted, fontSize = 12.sp)
                     DateField(expenseDate, { expenseDate = it; error = null }, "Datum", Modifier.fillMaxWidth())
                     Box {
@@ -1661,9 +1670,9 @@ private fun ActionDialog(
                             }
                         }
                     }
-                    OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") }, singleLine = true)
+                    OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notiz (optional)") }, singleLine = true)
                     OutlinedButton(onClick = { documentPicker.launch(arrayOf("image/*", "application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(if (receiptUri == null) Icons.Default.AttachFile else Icons.Default.CheckCircle, null); Spacer(Modifier.width(8.dp)); Text(if (receiptUri == null) "Foto oder PDF-Beleg anhängen" else "Beleg angehängt · ändern")
+                        ButtonLabel(if (receiptUri == null) Icons.Default.AttachFile else Icons.Default.CheckCircle, if (receiptUri == null) "Foto oder PDF-Beleg anhängen" else "Beleg angehängt · ändern")
                     }
                     OutlinedButton(onClick = {
                         runCatching {
@@ -1674,13 +1683,13 @@ private fun ActionDialog(
                             cameraLauncher.launch(uri)
                         }.onFailure { scanStatus = "Kamera konnte nicht gestartet werden: ${it.localizedMessage}" }
                     }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.DocumentScanner, null); Spacer(Modifier.width(8.dp)); Text("Fotografieren & Text auslesen")
+                        ButtonLabel(Icons.Default.DocumentScanner, "Fotografieren & Text auslesen")
                     }
                     scanStatus?.let { Text(it, color = if (it.startsWith("Texterkennung fehlgeschlagen")) MaterialTheme.colorScheme.error else Muted, fontSize = 12.sp) }
                     Text("Texterkennung läuft auf dem Gerät. Händler, Datum, Betrag und eine mögliche Kategorie sind unverbindliche, editierbare Vorschläge. Die Kategorie ist keine steuerliche Einstufung.", color = Muted, fontSize = 12.sp)
                 } else {
                     Text("Diese Funktion benötigt noch eine externe Anbieteranbindung. Deine Daten werden bis dahin nicht an Dritte gesendet.", color = Muted, fontSize = 13.sp)
-                    OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") }, singleLine = true)
+                    OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notiz (optional)") }, singleLine = true)
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
@@ -1739,7 +1748,6 @@ private fun ActionDialog(
                 }
         }, enabled = !isSavingExpense) { Text(if (isSavingExpense) "Beleg wird sicher gespeichert …" else if (isProfile) "Profil speichern" else if (isInvoice && existingInvoice != null) "Änderungen speichern" else if (isInvoice) "Entwurf speichern" else if (isExpense && existingExpense != null) "Änderungen speichern" else if (isExpense) "Ausgabe speichern" else "Weiter", color = Forest) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = Muted) } },
-        containerColor = Paper
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
 }

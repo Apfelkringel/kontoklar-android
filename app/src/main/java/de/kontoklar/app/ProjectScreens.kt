@@ -1,16 +1,10 @@
 package de.kontoklar.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
@@ -38,50 +32,43 @@ fun ProjectManagerDialog(
 ) {
     var editor by remember { mutableStateOf<Project?>(null) }
     var timeEditor by remember { mutableStateOf<Project?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Projekte", color = Ink, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(max = 500.dp)) {
-                Text("Rechnungen, Ausgaben und später auch Arbeitszeiten lassen sich einem Projekt zuordnen.", color = Muted, fontSize = 12.sp)
-                OutlinedButton(onClick = { editor = Project(name = "") }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Projekt anlegen")
+    ListDialog(
+        title = "Projekte",
+        intro = "Rechnungen, Ausgaben und später auch Arbeitszeiten lassen sich einem Projekt zuordnen.",
+        addLabel = "Projekt anlegen",
+        onAdd = { editor = Project(name = "") },
+        onDismiss = onDismiss,
+        emptyText = if (projects.isEmpty()) "Noch keine Projekte angelegt." else null
+    ) {
+        items(projects, key = { it.id }) { project ->
+            val revenue = invoices.filter { it.projectId == project.id && it.status != "Entwurf" }.sumOf { it.amountCents }
+            val costs = expenses.filter { it.projectId == project.id }.sumOf { it.amountCents }
+            val entries = timeEntries.filter { it.projectId == project.id }.sortedByDescending { it.date }
+            val minutes = entries.sumOf { it.minutes }
+            ListEntry {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Near)) {
+                    Icon(Icons.Default.Folder, null, tint = Forest)
+                    Text(project.name, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(if (project.active) "Aktiv" else "Archiviert", color = Muted, fontSize = 12.sp)
                 }
-                if (projects.isEmpty()) Text("Noch keine Projekte angelegt.", color = Muted, fontSize = 13.sp)
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(projects, key = { it.id }) { project ->
-                        val projectInvoices = invoices.filter { it.projectId == project.id && it.status != "Entwurf" }
-                        val projectExpenses = expenses.filter { it.projectId == project.id }
-                        val revenue = projectInvoices.sumOf { it.amountCents }
-                        val costs = projectExpenses.sumOf { it.amountCents }
-                        val minutes = timeEntries.filter { it.projectId == project.id }.sumOf { it.minutes }
-                        val entries = timeEntries.filter { it.projectId == project.id }.sortedByDescending { it.date }
-                        Row(Modifier.fillMaxWidth().background(Mint, RoundedCornerShape(12.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Folder, null, tint = Forest)
-                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                                Text(project.name, color = Ink, fontWeight = FontWeight.SemiBold)
-                                if (project.description.isNotBlank()) Text(project.description, color = Muted, fontSize = 12.sp)
-                                Text(if (project.active) "Aktiv" else "Archiviert", color = Muted, fontSize = 12.sp)
-                                Text("Umsatz ${formatEuro(revenue)} · Kosten ${formatEuro(costs)} · Ergebnis ${formatEuro(revenue - costs)}", color = Forest, fontSize = 12.sp)
-                                Text("Arbeitszeit ${minutes / 60} h ${minutes % 60} min", color = Muted, fontSize = 12.sp)
-                                entries.take(3).forEach { entry ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${formatDate(entry.date)} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                        IconButton(onClick = { onDeleteTimeEntry(entry) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Default.DeleteOutline, "Arbeitszeit löschen", tint = Muted, modifier = Modifier.size(16.dp)) }
-                                    }
-                                }
-                            }
-                            TextButton(onClick = { timeEditor = project }) { Text("Zeit", color = Forest, fontSize = 12.sp) }
-                            IconButton(onClick = { editor = project }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
-                            IconButton(onClick = { onDelete(project) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = Muted) }
-                        }
+                if (project.description.isNotBlank()) Text(project.description, color = Muted, fontSize = 12.sp)
+                Text("Umsatz ${formatEuro(revenue)} · Kosten ${formatEuro(costs)} · Ergebnis ${formatEuro(revenue - costs)}", color = Forest, fontSize = 12.sp)
+                Text("Arbeitszeit ${minutes / 60} h ${minutes % 60} min", color = Muted, fontSize = 12.sp)
+                entries.take(3).forEach { entry ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${formatDate(entry.date)} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { onDeleteTimeEntry(entry) }) { Icon(Icons.Default.DeleteOutline, "Arbeitszeit löschen", tint = Muted, modifier = Modifier.size(16.dp)) }
                     }
                 }
+                EntryActions(icons = {
+                    IconButton(onClick = { editor = project }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
+                    IconButton(onClick = { onDelete(project) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = MaterialTheme.colorScheme.error) }
+                }) {
+                    TextButton(onClick = { timeEditor = project }) { Text("Zeit", fontSize = 12.sp) }
+                }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Paper
-    )
+        }
+    }
     editor?.let { project ->
         ProjectEditorDialog(project, customers, onDismiss = { editor = null }, onSave = { onSave(it); editor = null })
     }
@@ -101,9 +88,9 @@ private fun ProjectEditorDialog(project: Project, customers: List<Customer>, onD
         onDismissRequest = onDismiss,
         title = { Text(if (project.name.isBlank()) "Projekt anlegen" else "Projekt bearbeiten") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it; error = null }, label = { Text("Projektname") }, singleLine = true)
-                OutlinedTextField(description, { description = it }, label = { Text("Beschreibung (optional)") }, minLines = 2)
+            FormColumn {
+                OutlinedTextField(name, { name = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Projektname") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Beschreibung (optional)") }, minLines = 2)
                 if (customers.isNotEmpty()) {
                     Text("Kunde (optional)", color = Muted, fontSize = 12.sp)
                     customers.forEach { customer ->
@@ -123,9 +110,8 @@ private fun ProjectEditorDialog(project: Project, customers: List<Customer>, onD
                 name.length > 200 || description.length > 2000 -> error = "Projektname max. 200, Beschreibung max. 2.000 Zeichen."
                 else -> onSave(project.copy(name = name.trim(), description = description.trim(), customerId = customerId, active = active))
             }
-        }) { Text("Speichern", color = Forest) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
-        containerColor = Paper
+        }) { Text("Speichern") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
 }
 
@@ -137,11 +123,11 @@ private fun TimeEntryEditorDialog(project: Project, onDismiss: () -> Unit, onSav
     var rate by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Arbeitszeit · ${project.name}") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormColumn {
             DateField(date, { date = it }, "Datum", Modifier.fillMaxWidth())
-            OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit) }, label = { Text("Minuten") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            OutlinedTextField(rate, { rate = it }, label = { Text("Stundensatz (€), optional") }, singleLine = true, keyboardOptions = MoneyKeyboard)
-            OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") }, singleLine = true)
+            OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Minuten") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(rate, { rate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Stundensatz (€), optional") }, singleLine = true, keyboardOptions = MoneyKeyboard)
+            OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notiz (optional)") }, singleLine = true)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         }
     }, confirmButton = { TextButton(onClick = {
@@ -154,5 +140,5 @@ private fun TimeEntryEditorDialog(project: Project, onDismiss: () -> Unit, onSav
             note.length > 2000 -> error = "Die Notiz darf höchstens 2.000 Zeichen enthalten."
             else -> onSave(TimeEntry(projectId = project.id, date = date, minutes = parsedMinutes!!, note = note.trim(), hourlyRateCents = parsedRate))
         }
-    }) { Text("Speichern", color = Forest) } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }, containerColor = Paper)
+    }) { Text("Speichern") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
 }

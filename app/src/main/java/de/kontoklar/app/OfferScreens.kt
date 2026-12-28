@@ -1,12 +1,7 @@
 package de.kontoklar.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -23,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
@@ -42,61 +36,45 @@ fun OfferManagerDialog(
     onConvert: (Offer) -> Unit,
     onShare: (Offer) -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Angebote", color = Ink, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Erstelle Angebote, verfolge die Rückmeldung und übernimm angenommene Angebote als Rechnungsentwurf.", color = Muted, fontSize = 12.sp)
-                if (offers.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.ReceiptLong, null, tint = Forest, modifier = Modifier.size(32.dp))
-                        Spacer(Modifier.height(8.dp))
-                        Text("Noch keine Angebote", color = Ink, fontWeight = FontWeight.SemiBold)
+    ListDialog(
+        title = "Angebote",
+        intro = "Erstelle Angebote, verfolge die Rückmeldung und übernimm angenommene Angebote als Rechnungsentwurf.",
+        addLabel = "Angebot erstellen",
+        onAdd = onAdd,
+        onDismiss = onDismiss,
+        emptyText = if (offers.isEmpty()) "Noch keine Angebote" else null,
+        emptyIcon = Icons.Default.ReceiptLong
+    ) {
+        items(offers, key = Offer::id) { offer ->
+            val status = offerStatus(offer)
+            ListEntry {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Block)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(offer.customer, color = Ink, fontWeight = FontWeight.Bold)
+                        Text("${offer.number} · gültig bis ${formatDate(offer.validUntil)}", color = Muted, fontSize = 12.sp)
                     }
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(offers, key = Offer::id) { offer ->
-                            val status = offerStatus(offer)
-                            Card(colors = CardDefaults.cardColors(containerColor = Canvas), shape = RoundedCornerShape(14.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(offer.customer, color = Ink, fontWeight = FontWeight.Bold)
-                                            Text("${offer.number} · gültig bis ${formatDate(offer.validUntil)}", color = Muted, fontSize = 12.sp)
-                                        }
-                                        Text(status, color = if (status == "Angenommen") Forest else Muted, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                    }
-                                    Text(offerLines(offer).joinToString(" · ") { it.description }, color = Ink, fontSize = 13.sp, maxLines = 2)
-                                    Text(formatEuro(offer.amountCents), color = Ink, fontWeight = FontWeight.Bold)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = { onShare(offer) }) { Icon(Icons.Default.PictureAsPdf, "Angebotsentwurf teilen", tint = Forest) }
-                                        if (offer.status == "Entwurf") IconButton(onClick = { onEdit(offer) }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
-                                        IconButton(onClick = { onDelete(offer) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = MaterialTheme.colorScheme.error) }
-                                        Spacer(Modifier.weight(1f))
-                                        when {
-                                            offer.status == "Entwurf" -> TextButton(onClick = { onMarkSent(offer) }) { Icon(Icons.Default.Send, null); Spacer(Modifier.width(4.dp)); Text("Versendet") }
-                                            status == "Versendet" -> {
-                                                TextButton(onClick = { onReject(offer) }) { Icon(Icons.Default.ThumbDown, null); Text("Absagen") }
-                                                Button(onClick = { onAccept(offer) }, colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Icon(Icons.Default.CheckCircle, null); Text("Annehmen") }
-                                            }
-                                            offer.status == "Angenommen" && offer.convertedInvoiceId == null -> Button(onClick = { onConvert(offer) }, colors = ButtonDefaults.buttonColors(containerColor = Forest)) { Icon(Icons.Default.ReceiptLong, null); Text("Rechnung") }
-                                            offer.convertedInvoiceId != null -> Text("Rechnung erstellt", color = Forest, fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Text(status, color = if (status == "Angenommen") Forest else Muted, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
-                OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Angebot erstellen")
+                Text(offerLines(offer).joinToString(" · ") { it.description }, color = Ink, fontSize = 13.sp, maxLines = 2)
+                Text(formatEuro(offer.amountCents), color = Ink, fontWeight = FontWeight.Bold)
+                EntryActions(icons = {
+                    IconButton(onClick = { onShare(offer) }) { Icon(Icons.Default.PictureAsPdf, "Angebotsentwurf teilen", tint = Forest) }
+                    if (offer.status == "Entwurf") IconButton(onClick = { onEdit(offer) }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
+                    IconButton(onClick = { onDelete(offer) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = MaterialTheme.colorScheme.error) }
+                }) {
+                    when {
+                        offer.status == "Entwurf" -> TextButton(onClick = { onMarkSent(offer) }) { ButtonLabel(Icons.Default.Send, "Versendet") }
+                        status == "Versendet" -> {
+                            TextButton(onClick = { onReject(offer) }) { ButtonLabel(Icons.Default.ThumbDown, "Absagen") }
+                            Button(onClick = { onAccept(offer) }) { ButtonLabel(Icons.Default.CheckCircle, "Annehmen") }
+                        }
+                        offer.status == "Angenommen" && offer.convertedInvoiceId == null -> Button(onClick = { onConvert(offer) }) { ButtonLabel(Icons.Default.ReceiptLong, "Rechnung") }
+                        offer.convertedInvoiceId != null -> Text("Rechnung erstellt", color = Forest, fontSize = 12.sp)
+                    }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Paper
-    )
+        }
+    }
 }
 
 @Composable
@@ -124,7 +102,7 @@ fun OfferEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (offer.number.isBlank()) "Neues Angebot" else "Angebot bearbeiten", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            FormColumn {
                 if (customers.isNotEmpty()) Box {
                     OutlinedTextField(
                         customer,
@@ -140,7 +118,7 @@ fun OfferEditorDialog(
                 } else OutlinedTextField(customer, { customer = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Kunde") }, singleLine = true)
                 if (products.isNotEmpty()) Box {
                     OutlinedButton(onClick = { productMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Inventory2, null); Spacer(Modifier.width(8.dp)); Text("Aus Produktkatalog übernehmen")
+                        ButtonLabel(Icons.Default.Inventory2, "Aus Produktkatalog übernehmen")
                     }
                     DropdownMenu(expanded = productMenuExpanded, onDismissRequest = { productMenuExpanded = false }) {
                         MenuEntries(products) { product ->
@@ -159,8 +137,8 @@ fun OfferEditorDialog(
                 }
                 Text("Angebotspositionen · Bruttobetrag je Position", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 offerLineInputs.forEachIndexed { index, line ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Tight)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
                             OutlinedTextField(line.description, { value -> offerLineInputs[index] = line.copy(description = value); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Position ${index + 1} · Leistung") }, singleLine = true)
                             OutlinedTextField(line.amount, { value -> offerLineInputs[index] = line.copy(amount = value); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Betrag (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard)
                         }
@@ -171,7 +149,7 @@ fun OfferEditorDialog(
                     if (offerLineInputs.size < 20) offerLineInputs.add(OfferLineInput("", ""))
                     error = null
                 }, modifier = Modifier.fillMaxWidth(), enabled = offerLineInputs.size < 20) {
-                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Position hinzufügen (${offerLineInputs.size}/20)")
+                    ButtonLabel(Icons.Default.Add, "Position hinzufügen (${offerLineInputs.size}/20)")
                 }
                 DateField(date, { date = it }, "Angebotsdatum", Modifier.fillMaxWidth())
                 DateField(validUntil, { validUntil = it }, "Gültig bis", Modifier.fillMaxWidth())
@@ -193,9 +171,8 @@ fun OfferEditorDialog(
                     parsedDate == null || parsedValid == null || parsedValid.isBefore(parsedDate) -> error = "Bitte prüfe Angebotsdatum und Gültigkeitsdatum."
                     else -> onSave(offer.copy(customer = customer.trim(), customerId = selectedCustomer?.id, customerAddress = selectedCustomer?.postalAddress.orEmpty(), customerEmail = selectedCustomer?.email.orEmpty(), description = lines.joinToString(" · ") { it.description }, amountCents = total, date = date, validUntil = validUntil, lines = lines))
                 }
-            }) { Text("Angebot speichern", color = Forest) }
+            }) { Text("Angebot speichern") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = Muted) } },
-        containerColor = Paper
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
 }

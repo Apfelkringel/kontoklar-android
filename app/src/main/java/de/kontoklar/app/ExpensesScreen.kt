@@ -1,15 +1,12 @@
 package de.kontoklar.app
 
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 
 /** "2026-12-23" becomes "Dezember 2026". */
 internal fun monthTitle(isoDate: String): String = isoDate(isoDate)?.let { "${MonthNames[it.monthValue - 1]} ${it.year}" } ?: "Ohne gültiges Datum"
@@ -35,8 +31,8 @@ internal fun ExpensesScreen(expenses: List<Expense>, onScan: () -> Unit, onImpor
     }
     LazyColumn(contentPadding = PagePadding) {
         item {
-            Button(onClick = onScan, Modifier.fillMaxWidth().padding(top = 8.dp)) { Icon(Icons.Default.DocumentScanner, null); Spacer(Modifier.width(8.dp)); Text("Beleg scannen") }
-            OutlinedButton(onClick = onImportInvoice, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("E-Rechnung importieren") }
+            Button(onClick = onScan, Modifier.fillMaxWidth().padding(top = Space.Near)) { ButtonLabel(Icons.Default.DocumentScanner, "Beleg scannen") }
+            OutlinedButton(onClick = onImportInvoice, Modifier.fillMaxWidth().padding(top = Space.Tight)) { Text("E-Rechnung importieren") }
         }
         if (expenses.isEmpty()) item { Sentence(listOf(Words("Noch keine Ausgaben. Scanne einen Beleg oder tippe auf das Plus."))) }
         else item { SearchField(query, { query = it }, "Ausgaben durchsuchen") }

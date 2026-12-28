@@ -97,7 +97,7 @@ private fun YearInReview(invoices: List<Invoice>, expenses: List<Expense>, today
     Line("In Rechnung gestellt", formatEuro(months.sumOf(FinancialMonthTotal::issuedInvoiceCents)), amountTone = Tone.Good)
     Line("Ausgegeben", formatEuro(months.sumOf(FinancialMonthTotal::expenseCents)))
     if (peak == 0L) return
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(104.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = Space.Block).height(104.dp)) {
         months.forEach { total ->
             val name = MonthNames[total.month - 1]
             Column(
@@ -105,7 +105,7 @@ private fun YearInReview(invoices: List<Invoice>, expenses: List<Expense>, today
                     .background(if (total.month == month) Mint else Canvas, RoundedCornerShape(6.dp))
                     .selectable(selected = total.month == month, onClick = { month = total.month })
                     .semantics(mergeDescendants = true) { contentDescription = name }
-                    .padding(horizontal = 3.dp, vertical = 5.dp),
+                    .padding(Space.Tight),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(1.dp)) {

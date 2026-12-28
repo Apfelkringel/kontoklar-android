@@ -1,13 +1,8 @@
 package de.kontoklar.app
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PauseCircle
@@ -17,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
@@ -35,51 +29,36 @@ fun RecurringInvoiceManagerDialog(
     onDelete: (RecurringInvoicePlan) -> Unit
 ) {
     var editorOpen by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Wiederkehrende Rechnungen", color = Ink, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Vorlagen erzeugen zum Fälligkeitstermin nach deiner Bestätigung einen neuen Rechnungsentwurf. Es werden keine Rechnungen automatisch versendet.", color = Muted, fontSize = 12.sp)
-                if (plans.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Noch keine wiederkehrenden Rechnungen", color = Ink, fontWeight = FontWeight.SemiBold)
+    ListDialog(
+        title = "Wiederkehrende Rechnungen",
+        intro = "Vorlagen erzeugen zum Fälligkeitstermin nach deiner Bestätigung einen neuen Rechnungsentwurf. Es werden keine Rechnungen automatisch versendet.",
+        addLabel = "Vorlage aus Rechnung erstellen",
+        onAdd = { editorOpen = true },
+        onDismiss = onDismiss,
+        emptyText = if (plans.isEmpty()) "Noch keine wiederkehrenden Rechnungen" else null
+    ) {
+        items(plans, key = RecurringInvoicePlan::id) { plan ->
+            val nextDate = runCatching { LocalDate.parse(plan.nextRunDate) }.getOrNull()
+            val due = plan.active && nextDate != null && !nextDate.isAfter(today)
+            ListEntry {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Block)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(plan.customer, color = Ink, fontWeight = FontWeight.Bold)
+                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = Muted, fontSize = 12.sp)
                     }
-                } else LazyColumn(Modifier.heightIn(max = 410.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    items(plans, key = RecurringInvoicePlan::id) { plan ->
-                        val nextDate = runCatching { LocalDate.parse(plan.nextRunDate) }.getOrNull()
-                        Card(colors = CardDefaults.cardColors(containerColor = Canvas), shape = RoundedCornerShape(14.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(plan.customer, color = Ink, fontWeight = FontWeight.Bold)
-                                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = Muted, fontSize = 12.sp)
-                                    }
-                                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) Forest else Muted, fontSize = 12.sp)
-                                }
-                                Text(plan.description, color = Ink, maxLines = 2, fontSize = 12.sp)
-                                Text(formatEuro(plan.amountCents), color = Ink, fontWeight = FontWeight.Bold)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { onToggle(plan) }) { Icon(if (plan.active) Icons.Default.PauseCircle else Icons.Default.PlayCircle, if (plan.active) "Pausieren" else "Fortsetzen", tint = Forest) }
-                                    IconButton(onClick = { onDelete(plan) }) { Icon(Icons.Default.DeleteOutline, "Vorlage löschen", tint = MaterialTheme.colorScheme.error) }
-                                    Spacer(Modifier.weight(1f))
-                                    val canGenerate = plan.active && nextDate != null && !nextDate.isAfter(today)
-                                    Button(onClick = { onGenerate(plan) }, enabled = canGenerate, colors = ButtonDefaults.buttonColors(containerColor = Forest)) {
-                                        Icon(Icons.Default.CheckCircle, null); Spacer(Modifier.width(5.dp)); Text(if (!plan.active) "Pausiert" else if (canGenerate) "Entwurf erzeugen" else "Noch nicht fällig")
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) Forest else Muted, fontSize = 12.sp)
                 }
-                OutlinedButton(onClick = { editorOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(7.dp)); Text("Vorlage aus Rechnung erstellen")
+                Text(plan.description, color = Ink, maxLines = 2, fontSize = 12.sp)
+                Text(formatEuro(plan.amountCents), color = Ink, fontWeight = FontWeight.Bold)
+                EntryActions(icons = {
+                    IconButton(onClick = { onToggle(plan) }) { Icon(if (plan.active) Icons.Default.PauseCircle else Icons.Default.PlayCircle, if (plan.active) "Pausieren" else "Fortsetzen", tint = Forest) }
+                    IconButton(onClick = { onDelete(plan) }) { Icon(Icons.Default.DeleteOutline, "Vorlage löschen", tint = MaterialTheme.colorScheme.error) }
+                }) {
+                    Button(onClick = { onGenerate(plan) }, enabled = due) { ButtonLabel(Icons.Default.CheckCircle, if (!plan.active) "Pausiert" else if (due) "Entwurf erzeugen" else "Noch nicht fällig") }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen", color = Forest) } },
-        containerColor = Paper
-    )
+        }
+    }
     if (editorOpen) RecurringInvoiceEditorDialog(
         invoices = invoices,
         paymentTermsDays = paymentTermsDays,
@@ -106,7 +85,7 @@ private fun RecurringInvoiceEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text("Wiederholung einrichten", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FormColumn {
                 if (invoices.isEmpty()) Text("Lege zuerst einen Rechnungsentwurf an.", color = Muted)
                 else {
                     Box {
@@ -141,9 +120,8 @@ private fun RecurringInvoiceEditorDialog(
                 else runCatching { recurringPlanFromInvoice(selected, intervalMonths, date, paymentTermsDays) }
                     .onSuccess(onSave)
                     .onFailure { error = it.message ?: "Die Vorlage ist ungültig." }
-            }) { Text("Vorlage speichern", color = Forest) }
+            }) { Text("Vorlage speichern") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = Muted) } },
-        containerColor = Paper
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
 }

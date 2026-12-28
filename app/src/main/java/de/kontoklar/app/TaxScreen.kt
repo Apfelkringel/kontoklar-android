@@ -1,14 +1,11 @@
 package de.kontoklar.app
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -30,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
@@ -70,7 +66,7 @@ internal fun TaxScreen(data: AppState, onSaveDeadlines: (List<TaxDeadline>) -> U
         items(data.taxDeadlines.sortedWith(compareBy<TaxDeadline> { it.completed }.thenBy { it.dueDate }), key = TaxDeadline::id) { deadline ->
             val status = taxDeadlineStatus(deadline)
             HorizontalDivider(color = Hairline)
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(vertical = Space.Tight), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(deadline.title, color = Ink, fontSize = 15.sp)
                     Text("${formatDate(deadline.dueDate)} · $status", color = if (status == "Überfällig") Late else Muted, fontSize = 13.sp)
@@ -79,10 +75,10 @@ internal fun TaxScreen(data: AppState, onSaveDeadlines: (List<TaxDeadline>) -> U
                 if (!deadline.completed) IconButton(onClick = { onSaveDeadlines(data.taxDeadlines.map { if (it.id == deadline.id) it.copy(completed = true) else it }) }) {
                     Icon(Icons.Default.CheckCircleOutline, "Als erledigt markieren", tint = Forest)
                 }
-                IconButton(onClick = { onSaveDeadlines(data.taxDeadlines.filterNot { it.id == deadline.id }) }) { Icon(Icons.Default.DeleteOutline, "Termin löschen", tint = Muted) }
+                IconButton(onClick = { onSaveDeadlines(data.taxDeadlines.filterNot { it.id == deadline.id }) }) { Icon(Icons.Default.DeleteOutline, "Termin löschen", tint = Late) }
             }
         }
-        item { OutlinedButton(onClick = { newDeadline = true }) { Text("Termin eintragen") } }
+        item { OutlinedButton(onClick = { newDeadline = true }, Modifier.fillMaxWidth()) { Text("Termin eintragen") } }
         item {
             Heading("Umsatzsteuer $year")
             Line("Auf deinen Rechnungen", formatEuro(report.documentedOutputVatCents), "Netto ${formatEuro(report.netInvoiceCentsWithVatSnapshot)}")
@@ -128,10 +124,10 @@ private fun DeadlineDialog(onDismiss: () -> Unit, onSave: (TaxDeadline) -> Unit)
         onDismissRequest = onDismiss,
         title = { Text("Termin eintragen") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it.take(120) }, label = { Text("Bezeichnung") }, singleLine = true)
+            FormColumn {
+                OutlinedTextField(title, { title = it.take(120) }, modifier = Modifier.fillMaxWidth(), label = { Text("Bezeichnung") }, singleLine = true)
                 DateField(date, { date = it }, "Fälligkeit", Modifier.fillMaxWidth())
-                OutlinedTextField(note, { note = it.take(500) }, label = { Text("Notiz (optional)") }, minLines = 2)
+                OutlinedTextField(note, { note = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Notiz (optional)") }, minLines = 2)
                 Text("Prüfe Frist und Datum selbst. KontoKlar leitet keine gesetzlichen Termine ab.", color = Muted, fontSize = 13.sp)
             }
         },

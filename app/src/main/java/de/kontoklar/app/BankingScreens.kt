@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
@@ -127,7 +126,7 @@ internal fun BankingScreen(
     LazyColumn(contentPadding = PagePadding) {
         item {
             Sentence(bankingSentence(transactions, matches))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.Near)) {
                 Button(onClick = onImportStatement) { Text("Kontoauszug importieren") }
                 TextButton(onClick = { guideOpen = true }) { Text("Anleitung") }
             }
@@ -144,7 +143,7 @@ internal fun BankingScreen(
         if (transactions.isNotEmpty()) {
             item { SearchField(query, { query = it }, "Buchungen durchsuchen") }
             item {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = Space.Near), horizontalArrangement = Arrangement.spacedBy(Space.Near)) {
                     BookingFilter.entries.forEach { option -> FilterChip(filter == option, { filter = option }, { Text(option.label) }) }
                 }
             }
@@ -210,7 +209,7 @@ private fun BookingDialog(
         onDismissRequest = onDismiss,
         title = { Text(transaction.counterparty) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FormColumn {
                 Text(signedEuro(transaction.amountCents), color = if (transaction.amountCents > 0) Forest else Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(listOf(formatDate(transaction.date), transaction.description).filter(String::isNotBlank).joinToString("\n"), color = Ink)
                 listOf("Referenz" to transaction.reference, "Konto" to transaction.accountIban).filter { it.second.isNotBlank() }
@@ -220,10 +219,10 @@ private fun BookingDialog(
                 if (undecided) {
                     HorizontalDivider(color = Hairline)
                     Text(if (suggestion == null) "Selbst kennzeichnen" else "Oder selbst kennzeichnen", color = Ink, fontWeight = FontWeight.SemiBold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.Near), verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
                         BANK_TRANSACTION_CLASSIFICATIONS.forEach { label ->
                             val chosen = transaction.userClassification == label
-                            FilterChip(chosen, { onClassify(if (chosen) "" else label) }, { Text(label, Modifier.padding(vertical = 6.dp)) })
+                            FilterChip(chosen, { onClassify(if (chosen) "" else label) }, { Text(label, Modifier.padding(vertical = Space.Near)) })
                         }
                     }
                     Text("Nur eine Sortierhilfe ohne Wirkung auf Steuerwerte.", color = Muted, fontSize = 13.sp)
@@ -240,7 +239,7 @@ private fun StatementGuide(onDismiss: () -> Unit, onOpenUrl: (String) -> Unit) =
     onDismissRequest = onDismiss,
     title = { Text("So bekommst du die Datei") },
     text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
             GuideStep("C24", "Im Webbanking den Kontoauszug als CSV, Excel oder PDF exportieren.", "C24-Hinweise öffnen") { onOpenUrl("https://hilfe.c24.de/hc/de/articles/360017014279-Wie-ist-PSD2-bei-der-C24-Bank-umgesetzt") }
             GuideStep("comdirect", "Umsätze als CSV exportieren oder den Finanzreport als PDF laden.", "comdirect-Seite öffnen") { onOpenUrl("https://www.comdirect.de/cms/kontakt-zugaenge-api.html") }
             GuideStep("Trade Republic", "In der App den Transaktionsexport oder den Kontoauszug als PDF laden.", "Trade-Republic-Hilfe öffnen") { onOpenUrl("https://support.traderepublic.com/de-de/267") }

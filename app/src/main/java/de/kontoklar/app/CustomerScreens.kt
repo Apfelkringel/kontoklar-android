@@ -41,7 +41,7 @@ fun CustomerManagerDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(customer.name, color = Ink, fontWeight = FontWeight.SemiBold)
-                        Text(listOf(customer.email, customer.city).filter(String::isNotBlank).joinToString(" · ").ifBlank { "Keine Kontaktdaten" }, color = Muted, fontSize = 12.sp)
+                        Text(listOf(customer.email, customer.city).filter(String::isNotBlank).joinToString(" · ").ifBlank { "Keine Kontaktdaten" }, color = Muted, fontSize = 13.sp)
                     }
                     IconButton(onClick = { onEdit(customer) }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
                     IconButton(onClick = { onDelete(customer) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = MaterialTheme.colorScheme.error) }
@@ -62,10 +62,10 @@ fun CustomerEditorDialog(customer: Customer, onDismiss: () -> Unit, onSave: (Cus
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (customer.name.isBlank()) "Kunde hinzufügen" else "Kunde bearbeiten", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text(if (customer.name.isBlank()) "Kunde hinzufügen" else "Kunde bearbeiten") },
         text = {
             FormColumn {
-                Text("Kunden-Stammdaten werden lokal auf diesem Gerät gespeichert.", color = Muted, fontSize = 12.sp)
+                Text("Kunden-Stammdaten werden lokal auf diesem Gerät gespeichert.", color = Muted, fontSize = 13.sp)
                 OutlinedTextField(name, { name = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Name / Unternehmen") }, singleLine = true)
                 OutlinedTextField(email, { email = it }, modifier = Modifier.fillMaxWidth(), label = { Text("E-Mail") }, singleLine = true)
                 OutlinedTextField(street, { street = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Straße und Hausnummer") }, singleLine = true)
@@ -74,7 +74,7 @@ fun CustomerEditorDialog(customer: Customer, onDismiss: () -> Unit, onSave: (Cus
                     OutlinedTextField(city, { city = it }, modifier = Modifier.weight(2f), label = { Text("Ort") }, singleLine = true)
                 }
                 OutlinedTextField(taxNumber, { taxNumber = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Steuernummer / USt-IdNr. (optional)") }, singleLine = true)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             }
         },
         confirmButton = {

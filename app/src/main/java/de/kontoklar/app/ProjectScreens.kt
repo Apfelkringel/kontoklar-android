@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,14 +50,14 @@ fun ProjectManagerDialog(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Near)) {
                     Icon(Icons.Default.Folder, null, tint = Forest)
                     Text(project.name, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text(if (project.active) "Aktiv" else "Archiviert", color = Muted, fontSize = 12.sp)
+                    Text(if (project.active) "Aktiv" else "Archiviert", color = Muted, fontSize = 13.sp)
                 }
-                if (project.description.isNotBlank()) Text(project.description, color = Muted, fontSize = 12.sp)
-                Text("Umsatz ${formatEuro(revenue)} · Kosten ${formatEuro(costs)} · Ergebnis ${formatEuro(revenue - costs)}", color = Forest, fontSize = 12.sp)
-                Text("Arbeitszeit ${minutes / 60} h ${minutes % 60} min", color = Muted, fontSize = 12.sp)
+                if (project.description.isNotBlank()) Text(project.description, color = Muted, fontSize = 13.sp)
+                Text("Umsatz ${formatEuro(revenue)} · Kosten ${formatEuro(costs)} · Ergebnis ${formatEuro(revenue - costs)}", color = Forest, fontSize = 13.sp)
+                Text("Arbeitszeit ${minutes / 60} h ${minutes % 60} min", color = Muted, fontSize = 13.sp)
                 entries.take(3).forEach { entry ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${formatDate(entry.date)} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text("${formatDate(entry.date)} · ${entry.minutes} min${entry.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         IconButton(onClick = { onDeleteTimeEntry(entry) }) { Icon(Icons.Default.DeleteOutline, "Arbeitszeit löschen", tint = Muted, modifier = Modifier.size(16.dp)) }
                     }
                 }
@@ -64,7 +65,7 @@ fun ProjectManagerDialog(
                     IconButton(onClick = { editor = project }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
                     IconButton(onClick = { onDelete(project) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = MaterialTheme.colorScheme.error) }
                 }) {
-                    TextButton(onClick = { timeEditor = project }) { Text("Zeit", fontSize = 12.sp) }
+                    TextButton(onClick = { timeEditor = project }) { ButtonLabel(Icons.Default.Schedule, "Zeit") }
                 }
             }
         }
@@ -92,7 +93,7 @@ private fun ProjectEditorDialog(project: Project, customers: List<Customer>, onD
                 OutlinedTextField(name, { name = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Projektname") }, singleLine = true)
                 OutlinedTextField(description, { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Beschreibung (optional)") }, minLines = 2)
                 if (customers.isNotEmpty()) {
-                    Text("Kunde (optional)", color = Muted, fontSize = 12.sp)
+                    Text("Kunde (optional)", color = Muted, fontSize = 13.sp)
                     customers.forEach { customer ->
                         Row(Modifier.fillMaxWidth().clickable { customerId = if (customerId == customer.id) null else customer.id }, verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = customerId == customer.id, onClick = { customerId = if (customerId == customer.id) null else customer.id })
@@ -101,7 +102,7 @@ private fun ProjectEditorDialog(project: Project, customers: List<Customer>, onD
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(active, { active = it }); Text("Aktiv", color = Ink) }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             }
         },
         confirmButton = { TextButton(onClick = {
@@ -128,7 +129,7 @@ private fun TimeEntryEditorDialog(project: Project, onDismiss: () -> Unit, onSav
             OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Minuten") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             OutlinedTextField(rate, { rate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Stundensatz (€), optional") }, singleLine = true, keyboardOptions = MoneyKeyboard)
             OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notiz (optional)") }, singleLine = true)
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         }
     }, confirmButton = { TextButton(onClick = {
         val parsedMinutes = minutes.toIntOrNull()

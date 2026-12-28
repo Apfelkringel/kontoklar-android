@@ -41,9 +41,9 @@ fun RecurringExpenseManagerDialog(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Block)) {
                     Column(Modifier.weight(1f)) {
                         Text(plan.merchant, color = Ink, fontWeight = FontWeight.Bold)
-                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = Muted, fontSize = 12.sp)
+                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = Muted, fontSize = 13.sp)
                     }
-                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) Forest else Muted, fontSize = 12.sp)
+                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) Forest else Muted, fontSize = 13.sp)
                 }
                 Text("${plan.category} · ${formatEuro(plan.amountCents)}", color = Ink, fontWeight = FontWeight.SemiBold)
                 EntryActions(icons = {
@@ -74,7 +74,7 @@ private fun RecurringExpenseEditorDialog(onDismiss: () -> Unit, onSave: (Recurri
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ausgabe-Wiederholung einrichten", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text("Ausgabe-Wiederholung einrichten") },
         text = {
             FormColumn {
                 OutlinedTextField(merchant, { merchant = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Händler / Empfänger") }, singleLine = true)
@@ -91,8 +91,8 @@ private fun RecurringExpenseEditorDialog(onDismiss: () -> Unit, onSave: (Recurri
                     }
                 }
                 DateField(nextDate, { nextDate = it; error = null }, "Nächster Termin", Modifier.fillMaxWidth())
-                Text("Der USt.-Betrag wird nur als manuell eingetragener Belegwert übernommen und ist keine steuerliche Beurteilung.", color = Muted, fontSize = 12.sp)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                Text("Der USt.-Betrag wird nur als manuell eingetragener Belegwert übernommen und ist keine steuerliche Beurteilung.", color = Muted, fontSize = 13.sp)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             }
         },
         confirmButton = {

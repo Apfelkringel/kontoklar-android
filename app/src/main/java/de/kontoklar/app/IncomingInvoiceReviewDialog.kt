@@ -15,7 +15,7 @@ fun IncomingInvoiceReviewDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("E-Rechnung prüfen", fontWeight = FontWeight.Bold) },
+        title = { Text("E-Rechnung prüfen") },
         text = {
             FormColumn {
                 Fact("Lieferant", invoice.supplier)

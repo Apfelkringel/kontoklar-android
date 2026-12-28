@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.Hyphens
@@ -59,7 +60,11 @@ internal fun KontoKlarTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(
             colorScheme = palette.colorScheme(dark),
-            typography = Typography(bodyLarge = germanText.copy(fontSize = 16.sp), bodyMedium = germanText.copy(fontSize = 14.sp)),
+            typography = Typography(
+                bodyLarge = germanText.copy(fontSize = 16.sp),
+                bodyMedium = germanText.copy(fontSize = 14.sp),
+                headlineSmall = Typography().headlineSmall.copy(fontWeight = FontWeight.Bold) // the title of a dialog
+            ),
             content = content
         )
     }

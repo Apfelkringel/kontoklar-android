@@ -44,11 +44,11 @@ fun RecurringInvoiceManagerDialog(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Block)) {
                     Column(Modifier.weight(1f)) {
                         Text(plan.customer, color = Ink, fontWeight = FontWeight.Bold)
-                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = Muted, fontSize = 12.sp)
+                        Text("${when (plan.intervalMonths) { 1 -> "Monatlich"; 3 -> "Vierteljährlich"; 12 -> "Jährlich"; else -> "Ungültiger Rhythmus" }} · nächster Termin ${formatDate(plan.nextRunDate)}", color = Muted, fontSize = 13.sp)
                     }
-                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) Forest else Muted, fontSize = 12.sp)
+                    Text(if (plan.active) "Aktiv" else "Pausiert", color = if (plan.active) Forest else Muted, fontSize = 13.sp)
                 }
-                Text(plan.description, color = Ink, maxLines = 2, fontSize = 12.sp)
+                Text(plan.description, color = Ink, maxLines = 2, fontSize = 13.sp)
                 Text(formatEuro(plan.amountCents), color = Ink, fontWeight = FontWeight.Bold)
                 EntryActions(icons = {
                     IconButton(onClick = { onToggle(plan) }) { Icon(if (plan.active) Icons.Default.PauseCircle else Icons.Default.PlayCircle, if (plan.active) "Pausieren" else "Fortsetzen", tint = Forest) }
@@ -83,7 +83,7 @@ private fun RecurringInvoiceEditorDialog(
     val selected = invoices.firstOrNull { it.id == invoiceId }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Wiederholung einrichten", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text("Wiederholung einrichten") },
         text = {
             FormColumn {
                 if (invoices.isEmpty()) Text("Lege zuerst einen Rechnungsentwurf an.", color = Muted)
@@ -107,9 +107,9 @@ private fun RecurringInvoiceEditorDialog(
                         }
                     }
                     DateField(nextRunDate, { nextRunDate = it; error = null }, "Nächster Rechnungszeitpunkt", Modifier.fillMaxWidth())
-                    selected?.let { Text("Vorlage: ${it.description} · ${formatEuro(it.amountCents)}. Zahlungsziel und Steuersatz werden übernommen.", color = Muted, fontSize = 12.sp) }
+                    selected?.let { Text("Vorlage: ${it.description} · ${formatEuro(it.amountCents)}. Zahlungsziel und Steuersatz werden übernommen.", color = Muted, fontSize = 13.sp) }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             }
         },
         confirmButton = {

@@ -36,8 +36,8 @@ fun ProductManagerDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(product.name, color = Ink, fontWeight = FontWeight.SemiBold)
-                        if (product.description.isNotBlank()) Text(product.description, color = Muted, fontSize = 12.sp, maxLines = 2)
-                        Text(formatEuro(product.unitPriceCents), color = Forest, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        if (product.description.isNotBlank()) Text(product.description, color = Muted, fontSize = 13.sp, maxLines = 2)
+                        Text(formatEuro(product.unitPriceCents), color = Forest, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                     IconButton(onClick = { onEdit(product) }) { Icon(Icons.Default.Edit, "Bearbeiten", tint = Forest) }
                     IconButton(onClick = { onDelete(product) }) { Icon(Icons.Default.DeleteOutline, "Löschen", tint = MaterialTheme.colorScheme.error) }
@@ -56,14 +56,14 @@ fun ProductEditorDialog(product: Product, onDismiss: () -> Unit, onSave: (Produc
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (product.name.isBlank()) "Katalogeintrag hinzufügen" else "Katalogeintrag bearbeiten", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text(if (product.name.isBlank()) "Katalogeintrag hinzufügen" else "Katalogeintrag bearbeiten") },
         text = {
             FormColumn {
                 OutlinedTextField(name, { name = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(description, { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Rechnungsbeschreibung (optional)") })
                 OutlinedTextField(price, { price = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Preis inkl. USt. (€)") }, singleLine = true, keyboardOptions = MoneyKeyboard)
-                Text("Beim Einfügen in eine Rechnung werden Beschreibung und Bruttopreis übernommen. Umsatzsteuer wird im aktuellen Rechnungsentwurf nicht separat berechnet.", color = Muted, fontSize = 12.sp)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                Text("Beim Einfügen in eine Rechnung werden Beschreibung und Bruttopreis übernommen. Umsatzsteuer wird im aktuellen Rechnungsentwurf nicht separat berechnet.", color = Muted, fontSize = 13.sp)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             }
         },
         confirmButton = {

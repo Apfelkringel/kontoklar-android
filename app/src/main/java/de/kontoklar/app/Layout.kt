@@ -83,14 +83,14 @@ internal fun ListDialog(
     entries: LazyListScope.() -> Unit
 ) = AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text(title, color = Ink, fontWeight = FontWeight.Bold) },
+    title = { Text(title) },
     text = {
         val lowScreen = LocalConfiguration.current.screenHeightDp < 700
         val addButton = @Composable { OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { ButtonLabel(Icons.Default.Add, addLabel) } }
         Column(verticalArrangement = Arrangement.spacedBy(Space.Block)) {
             search()
             LazyColumn(Modifier.weight(1f, fill = false)) {
-                item { Text(intro, Modifier.padding(bottom = Space.Block), color = Muted, fontSize = 12.sp) }
+                item { Text(intro, Modifier.padding(bottom = Space.Block), color = Muted, fontSize = 13.sp) }
                 if (lowScreen) item { Box(Modifier.padding(bottom = Space.Block)) { addButton() } }
                 if (emptyText == null) entries()
                 else item {

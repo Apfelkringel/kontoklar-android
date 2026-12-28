@@ -51,9 +51,9 @@ fun OfferManagerDialog(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Block)) {
                     Column(Modifier.weight(1f)) {
                         Text(offer.customer, color = Ink, fontWeight = FontWeight.Bold)
-                        Text("${offer.number} · gültig bis ${formatDate(offer.validUntil)}", color = Muted, fontSize = 12.sp)
+                        Text("${offer.number} · gültig bis ${formatDate(offer.validUntil)}", color = Muted, fontSize = 13.sp)
                     }
-                    Text(status, color = if (status == "Angenommen") Forest else Muted, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(status, color = if (status == "Angenommen") Forest else Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
                 Text(offerLines(offer).joinToString(" · ") { it.description }, color = Ink, fontSize = 13.sp, maxLines = 2)
                 Text(formatEuro(offer.amountCents), color = Ink, fontWeight = FontWeight.Bold)
@@ -69,7 +69,7 @@ fun OfferManagerDialog(
                             Button(onClick = { onAccept(offer) }) { ButtonLabel(Icons.Default.CheckCircle, "Annehmen") }
                         }
                         offer.status == "Angenommen" && offer.convertedInvoiceId == null -> Button(onClick = { onConvert(offer) }) { ButtonLabel(Icons.Default.ReceiptLong, "Rechnung") }
-                        offer.convertedInvoiceId != null -> Text("Rechnung erstellt", color = Forest, fontSize = 12.sp)
+                        offer.convertedInvoiceId != null -> Text("Rechnung erstellt", color = Forest, fontSize = 13.sp)
                     }
                 }
             }
@@ -100,7 +100,7 @@ fun OfferEditorDialog(
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (offer.number.isBlank()) "Neues Angebot" else "Angebot bearbeiten", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text(if (offer.number.isBlank()) "Neues Angebot" else "Angebot bearbeiten") },
         text = {
             FormColumn {
                 if (customers.isNotEmpty()) Box {
@@ -123,7 +123,7 @@ fun OfferEditorDialog(
                     DropdownMenu(expanded = productMenuExpanded, onDismissRequest = { productMenuExpanded = false }) {
                         MenuEntries(products) { product ->
                             DropdownMenuItem(
-                                text = { Column { Text(product.name); Text(formatEuro(product.unitPriceCents), color = Muted, fontSize = 12.sp) } },
+                                text = { Column { Text(product.name); Text(formatEuro(product.unitPriceCents), color = Muted, fontSize = 13.sp) } },
                                 onClick = {
                                     val line = OfferLineInput(product.description.ifBlank { product.name }, formatEuro(product.unitPriceCents))
                                     if (offerLineInputs.size == 1 && offerLineInputs[0].description.isBlank() && offerLineInputs[0].amount.isBlank()) offerLineInputs[0] = line
@@ -153,8 +153,8 @@ fun OfferEditorDialog(
                 }
                 DateField(date, { date = it }, "Angebotsdatum", Modifier.fillMaxWidth())
                 DateField(validUntil, { validUntil = it }, "Gültig bis", Modifier.fillMaxWidth())
-                Text("Das PDF wird als Entwurf markiert und ist noch kein rechtsgültiges Angebot.", color = Muted, fontSize = 12.sp)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                Text("Das PDF wird als Entwurf markiert und ist noch kein rechtsgültiges Angebot.", color = Muted, fontSize = 13.sp)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             }
         },
         confirmButton = {

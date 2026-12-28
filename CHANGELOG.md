@@ -2,6 +2,16 @@
 
 Alle veröffentlichten Versionen werden signiert über GitHub Actions bereitgestellt; die App lädt Updates direkt aus dem öffentlichen GitHub-Release und verifiziert SHA-256, Paket-ID, Versionscode und Signaturzertifikat, bevor sie Android den Paketinstaller anzeigt.
 
+## v0.90.0 – 28.12.2026
+
+- Alle Fenster sehen jetzt gleich aus: dieselben Abstände, feine Linien statt Kacheln, fette Titel und Eingabefelder über die ganze Breite.
+- Kleine Texte in Fenstern sind etwas größer.
+- „Annehmen“ bei Angeboten ist wieder lesbar. Der Knopf war auf dem Handy zu einem grünen Balken zusammengedrückt.
+- Projekte nutzen die ganze Breite. Bisher stand dort fast jedes Wort in einer eigenen Zeile.
+- Auch mit großer Schrift bleiben alle Knöpfe vollständig lesbar.
+- Formulare nutzen die Höhe des Bildschirms, du musst weniger scrollen.
+- Version 107 / 0.90.0.
+
 ## v0.89.0 – 26.12.2026
 
 - Buchungen zuordnen und kennzeichnen geht ohne Warten, auch mit vielen Daten. Die App speichert direkt danach im Hintergrund und meldet sich, wenn das nicht klappt.

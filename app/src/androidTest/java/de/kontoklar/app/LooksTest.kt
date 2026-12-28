@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -74,6 +75,9 @@ class LooksTest(private val look: Look) {
 
     @get:Rule(order = 1) val app = createAndroidComposeRule<MainActivity>()
 
+    /** Android passes a new font size on with a delay. */
+    @Before fun fontSizeHasArrived() = app.waitUntil(10_000) { (app.activity.resources.configuration.fontScale > 1.5f) == (look == Look.LargeText) }
+
     @Test fun everyPageOpens() {
         app.onNodeWithText("Dir stehen noch", substring = true).assertExists()
         screenshot("1-uebersicht")
@@ -126,7 +130,7 @@ class LooksTest(private val look: Look) {
         app.onNodeWithText(close).performClick()
     }
 
-    private fun openTab(label: Int) = app.onNode(hasText(app.activity.getString(label)) and hasClickAction()).performClick()
+    private fun openTab(label: Int) = app.onNode(hasText(app.activity.getString(label)) and hasClickAction() and !hasAnyAncestor(hasScrollToNodeAction())).performClick()
 
     private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
 
